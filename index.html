@@ -283,7 +283,7 @@
 
     /* front page: two tall coloured cards — student (blue/violet) and teacher (amber/orange) */
     .role-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
-    @media (min-width: 640px) { .role-grid { grid-template-columns: 1fr 1fr; } }
+    @media (min-width: 640px) { .role-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }   /* one card (students) or two (teacher's device) */
     .role-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 260px; padding: 26px 18px; border: 0; border-radius: 22px; color: #fff; cursor: pointer; font: inherit; text-align: center; position: relative; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.35); transition: transform .2s, box-shadow .2s; }
     .role-card::after { content: ''; position: absolute; width: 220px; height: 220px; border-radius: 50%; background: rgba(255,255,255,0.10); top: -70px; right: -60px; }
     .role-card:hover { transform: translateY(-4px); box-shadow: 0 16px 36px rgba(0,0,0,0.45); }
@@ -1272,13 +1272,32 @@
         <span class="role-title">Student Login</span>
         <span class="role-go">Login →</span>
       </button>
-      <button type="button" class="role-card role-teacher" onclick="showScreen('view-teacher-login')">
+      <button type="button" id="role-teacher-card" class="role-card role-teacher" style="display:none;" onclick="showScreen('view-teacher-login')">
         <span class="role-ico">👨‍🏫</span>
         <span class="role-title">Teacher Login</span>
         <span class="role-go">Login →</span>
       </button>
     </div>
   </div>
+  <script>
+    // 👨‍🏫 the Teacher Login is NOT shown to students. It shows on the teacher's own device (once logged in there),
+    // with the link …/?teacher, or after 5 quick taps on the logo of this page.
+    (function() {
+      function teacherCardOn() { var c = document.getElementById('role-teacher-card'); if (c) c.style.display = ''; }
+      var on = false;
+      try { on = localStorage.getItem('acsm_teacher_dev') === '1' || !!localStorage.getItem('acsm_admin_ok'); } catch (e) {}
+      if (/[?&#](teacher|admin)\b/i.test(location.search + location.hash)) { on = true; try { localStorage.setItem('acsm_teacher_dev', '1'); } catch (e) {} }
+      if (on) teacherCardOn();
+      var taps = 0, last = 0;
+      document.addEventListener('click', function(e) {
+        var sec = document.getElementById('view-role');
+        if (!sec || !sec.classList.contains('active') || !e.target || !e.target.closest || !e.target.closest('#view-role img')) return;
+        var now = Date.now(); taps = now - last < 1500 ? taps + 1 : 1; last = now;
+        if (taps >= 5) { taps = 0; teacherCardOn(); }
+      }, true);
+      window.teacherCardOn = teacherCardOn;
+    })();
+  </script>
 </section>
 
 <!-- 2. TEACHER ADMIN LOGIN (Firebase Email + Password) -->
@@ -3659,7 +3678,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261128002331';
+var APP_BUILD = '20261201002256';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -4142,6 +4161,8 @@ function showScreen(screenId) {
   DB.init();
   if (examState && !examState.finishing && screenId !== 'view-exam') return;
   if (screenId === 'view-teacher-login' && cloud.role === 'admin') screenId = 'view-admin';
+  // this device is the teacher's: its start page keeps showing "Teacher Login"
+  if (screenId === 'view-admin' && cloud.role === 'admin') { try { localStorage.setItem('acsm_teacher_dev', '1'); } catch (e) {} }
   if (screenId === 'view-student-login' && cloud.role === 'student') screenId = 'view-student-dash';
   var sections = document.querySelectorAll('.view-section');
   for (var i = 0; i < sections.length; i++) {
@@ -6708,10 +6729,12 @@ function deleteNotice(id) {
 // ---------------- STUDENT APP (phone-style: Home / Notices / About / Fees) ----------------
 var studentTab = 'home';   // after login the student sees their own home page first
 
+// 🚦 a closed portal: which page may still open. Homework missed → Homework AND Fees (to pay / see the receipt)
+function gateAllows(g, tab) { return !g || tab === g.tab || (g.tab === 'hw' && tab === 'fees'); }
 function setStudentTab(t) {
   // 🚦 fees due / homework missed: only that one page opens (logout and the menu still work)
   var g = stuGate();
-  if (g && t !== g.tab) { showToast(g.msg, 'error'); t = g.tab; }
+  if (g && !gateAllows(g, t)) { showToast(g.msg, 'error'); t = g.tab; }
   hwVisitMarked = false;
   if (t === 'tests' || t === 'completed') markCheckedSeen('ex');
   studentTab = t;
@@ -7260,8 +7283,10 @@ function renderStudentDashContent(live) {
   var seen = getNoticeSeen();
   var unread = notices.filter(function(n) { return Number(n.createdAt || 0) > seen; }).length;
   var gate = stuGate();
-  if (gate) studentTab = gate.tab;        // 🚦 the closed portal shows only the Fees / Homework page
-  var html = gate ? gate.html : '';
+  if (gate && !gateAllows(gate, studentTab)) studentTab = gate.tab;        // 🚦 the closed portal shows only the Fees / Homework page
+  // (on the Fees page during a homework lock: a short line instead of the big lock notice)
+  var html = !gate ? '' : (studentTab === gate.tab ? gate.html
+    : '<div class="card" style="border:2px solid #dc2626; background:rgba(220,38,38,0.12); color:#fecaca; padding:10px 14px;">🔒 Your portal is locked — only <b>Homework</b> and <b>Fees</b> open. <button type="button" class="btn btn-red btn-sm" style="margin-left:6px;" onclick="setStudentTab(\'hw\')">📒 Go to Homework</button></div>');
 
   if (studentTab === 'notices') {
     html += '<div class="page-title">📢 Notice Board</div>';
@@ -15448,8 +15473,8 @@ function checkStudentMissLock() {
   if (s && s.tests >= s.n) { missLockScreen('You did not take ' + s.n + ' online tests in a row.'); return; }
   var g = stuGate();
   // the portal closes at once (also when the student is already on that page but without the lock notice yet)
-  if (g && (studentTab !== g.tab || (typeof stuLastHtml === 'string' && stuLastHtml.indexOf(g.html.slice(0, 120)) === -1))) {
-    if (studentTab !== g.tab) showToast(g.msg, 'error');
+  if (g && (!gateAllows(g, studentTab) || (studentTab === g.tab && typeof stuLastHtml === 'string' && stuLastHtml.indexOf(g.html.slice(0, 120)) === -1))) {
+    if (!gateAllows(g, studentTab)) showToast(g.msg, 'error');
     studentTab = g.tab; renderStudentDashContent();
     window.scrollTo(0, 0);
   }

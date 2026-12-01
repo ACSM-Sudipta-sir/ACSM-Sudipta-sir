@@ -3757,7 +3757,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201224749';
+var APP_BUILD = '20261201235826';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -16194,6 +16194,7 @@ function renderHwDetail() {
           '<a class="btn btn-slate btn-sm" style="color:#fff;" target="_blank" rel="noopener" href="https://gemini.google.com/app">🔗 Open Gemini</a>' +
           '<a class="btn btn-slate btn-sm" style="color:#fff;" target="_blank" rel="noopener" href="https://claude.ai/new">🔗 Open Claude</a>' +
           '<button type="button" class="btn btn-green btn-sm" onclick="openHwPasteModal()">📥 Paste AI feedback (JSON)</button>' +
+          (Object.keys(d.fb).some(function(p) { return d.fb[p] && d.fb[p].status === 'checked'; }) ? '<button type="button" class="btn btn-amber btn-sm" onclick="openHwMarksModal()" title="Copies already checked: only the places of the ✔ ticks and ⭕ circles are found — the marks and feedback stay the same">📍 Ticks &amp; circles on checked copies</button>' : '') +
           (Object.keys(d.fb).length ? '<button type="button" class="btn btn-blue btn-sm" onclick="hwFeedbackPdf()">📄 Feedback PDF (all ' + Object.keys(d.fb).length + ')</button>' : '') +
           (hwOverdue(t) ? '<button type="button" class="btn btn-red btn-sm" onclick="hwRemarkMissing()">📝 Remark for not submitted</button>' : '') +
           '<button type="button" class="btn btn-green btn-sm" onclick="waHwReport()" title="Each guardian gets this homework\'s result / a not-submitted warning on WhatsApp">📲 Report → guardians</button>' +
@@ -16292,6 +16293,93 @@ function hwZipOffSet(taskId, phone, n) {
 function hwZipOffGet(taskId, phone) {
   try { return Number((JSON.parse(localStorage.getItem('acsm_zipoff_' + taskId) || '{}') || {})[phone]) || 0; } catch (e) { return 0; }
 }
+// the offset from this computer's ZIP, else from the AI's own "handStart" (the ZIP may have been made on another device)
+function hwZipOffSure(taskId, phone, it) {
+  var off = hwZipOffGet(taskId, phone);
+  if (!off && it && Number(it.handStart) > 1) off = Math.round(Number(it.handStart)) - 1;
+  return off;
+}
+// PDF-file page → handwritten page, for the ⭕ circles AND the ✔ ticks
+function hwFixPages(f, off) {
+  (f.errors || []).concat(f.qtable || []).forEach(function(x) {
+    if (off && x.pdfPage > off) x.page = x.pdfPage - off;
+    delete x.pdfPage;
+  });
+}
+// 📍 copies ALREADY checked but without ✔ / ⭕ on the pages: the AI only finds WHERE each answer and each error is.
+// Nothing else changes (marks, %, remarks, hints, the checked time) — the student only sees the marks appear on the copy.
+function hwMarksPhones() { var d = hwDetail; return hwZipPhones().filter(function(p) { var f = d.fb[p]; return f && f.status === 'checked' && !f.wrongPdf && ((f.qtable || []).length || (f.errors || []).length); }); }
+function hwMarksPrompt() {
+  var d = hwDetail, t = d.task, phones = hwMarksPhones();
+  if (!phones.length) { showToast('No checked copy with a question table among the selected sheets.', 'error'); return; }
+  var byId = {};
+  DB.get(K.U).forEach(function(u) { byId[u.id] = u; });
+  var list = phones.map(function(p) {
+    var f = d.fb[p], u = byId[p] || { id: p }, off = hwZipOffGet(t.id, p);
+    var qs = (f.qtable || []).filter(function(r) { return fbVerdictOf(r.verdict) !== 'skipped' && !/first copy/i.test(r.note || ''); }).map(function(r) { return r.q; });
+    var es = (f.errors || []).map(function(e) { return e.tag + ' (' + (e.q || '?') + ': ' + plainText(e.title || e.written || '').slice(0, 70) + ')'; });
+    return '- ' + p + ' — ' + (u.fullName || '') + ' — file: ' + hwFileName(u, t) + (off ? ' — the HANDWRITING starts on PDF page ' + (off + 1) : '') + '\n' +
+      '   answers to find: ' + (qs.join(', ') || 'none') + '\n' + (es.length ? '   errors to find: ' + es.join('; ') + '\n' : '');
+  }).join('');
+  var prompt =
+    'These handwritten mathematics answer sheets (PDF files) are ALREADY CHECKED. Do NOT check them again and do NOT change any verdict. Your ONLY job: find WHERE things are on the pages, so the teacher can put a ✔ tick beside each answer and a red circle around each error.\n\n' +
+    'TASK: ' + t.title + '\nIn every file: page 1 = the cover (name, ID), then the question paper, then the student\'s handwritten pages.\n\nSTUDENTS:\n' + list + '\n' +
+    'For every student:\n- "handStart": the PDF page where the handwriting starts.\n' +
+    '- "questions": for EVERY answer listed: "q" (as listed), "pdfPage" (page of the PDF FILE, as a PDF viewer counts, cover = 1) and "page" (handwritten page: 1 = first handwritten page) where its FINAL ANSWER is, and "box": [ymin, xmin, ymax, xmax] on a 0–1000 scale of that page (from the top / from the left) tightly around that final answer.\n' +
+    '- "errors": for EVERY error listed: "tag" (E1, E2 … as listed), "pdfPage", "page" and "box" around the wrong line(s).\n' +
+    'If you really cannot find something, leave it out. Reply with ONLY a JSON array, no other text:\n' +
+    '[{"studentId":"<number>","handStart":3,"questions":[{"q":"Q1","pdfPage":4,"page":2,"box":[120,80,180,420]}],"errors":[{"tag":"E1","pdfPage":5,"page":3,"box":[300,60,380,700]}]}]';
+  copyTextSafe(prompt, '📍 Prompt copied! Give it to Claude / Gemini together with the downloaded ZIP PDFs.');
+}
+function openHwMarksModal() {
+  var n = hwMarksPhones().length;
+  document.getElementById('row-editor-body').innerHTML =
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">📍 Ticks &amp; circles on checked copies</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
+    '<p style="margin:0 0 8px 0; font-size:0.84rem; color:#cbd5e1; line-height:1.6;">For copies that are already checked but show no ✔ / ⭕ on the pages. <b>The marks, %, remarks and hints stay exactly the same</b> — only the ticks and circles are added to the copy.<br>' +
+    '① <b>Download ZIP</b> (same sheets) → ② <b>Copy this prompt</b> → give both to Claude / Gemini → ③ paste its reply below → <b>Apply</b>.<br>Sheets: <b>' + n + '</b> checked ' + (hwSelectedPhones().length ? '(of the selected)' : '(all)') + '.</p>' +
+    '<button type="button" class="btn btn-purple btn-sm" onclick="hwMarksPrompt()">🤖 Copy the “find the places” prompt</button>' +
+    '<textarea id="hw-marks-json" class="textarea" rows="8" style="margin-top:8px;" placeholder=\'[{"studentId":"98…","handStart":3,"questions":[{"q":"Q1","page":2,"box":[…]}],"errors":[…]}]\'></textarea>' +
+    '<button type="button" id="hw-marks-btn" class="btn btn-green btn-block" onclick="hwApplyMarks()">✅ Apply — put the ticks &amp; circles on the copies</button>' +
+    '<div id="hw-marks-res" style="margin-top:8px; font-size:0.82rem;"></div>';
+  document.getElementById('row-editor-modal').classList.remove('hidden');
+}
+async function hwApplyMarks() {
+  var d = hwDetail, t = d.task, res = document.getElementById('hw-marks-res'), btn = document.getElementById('hw-marks-btn'), arr;
+  try { arr = parseAIQuestionJson(document.getElementById('hw-marks-json').value); }
+  catch (e) { res.innerHTML = '<p style="color:#fca5a5;">' + esc(e.message) + '</p>'; return; }
+  if (btn) btn.disabled = true;
+  var made = [], lines = [];
+  for (var i = 0; i < arr.length; i++) {
+    var it = arr[i];
+    if (!it || typeof it !== 'object') continue;
+    var p = cleanPhone(it.studentId || it.id || it.phone || ''), f = d.fb[p];
+    if (!f || f.status !== 'checked') continue;
+    var det = fbNormDetail({ questions: it.questions, errors: it.errors });
+    hwFixPages(det, hwZipOffSure(t.id, p, it));
+    var nf = JSON.parse(JSON.stringify(f)), ticks = 0, rings = 0;
+    det.qtable.forEach(function(r) {
+      if (!r.page || !r.box) return;
+      var row = (nf.qtable || []).find(function(x) { return hwQKey(x.q) === hwQKey(r.q); });
+      if (row) { row.page = r.page; row.box = r.box; if (fbVerdictOf(row.verdict) === 'ok') ticks++; }
+    });
+    det.errors.forEach(function(e) {
+      if (!e.page || !e.box) return;
+      var er = (nf.errors || []).find(function(x) { return String(x.tag || '').toUpperCase() === e.tag; }) ||
+        (e.q ? (nf.errors || []).find(function(x) { return !x.box && hwQKey(x.q) === hwQKey(e.q); }) : null);
+      if (er) { er.page = e.page; er.box = e.box; rings++; }
+    });
+    if (!ticks && !rings) { lines.push('⚠️ ' + p + ': nothing found'); continue; }
+    try {
+      await FBAPI.hwFeedbackSave(nf);
+      d.fb[p] = nf;
+      made.push({ t: t, phone: p, f: nf, sub: d.subs[p], force: true });
+      lines.push('✅ ' + esc(((DB.get(K.U).find(function(u) { return u.id === p; }) || {}).fullName) || p) + ': ' + ticks + ' ✔, ' + rings + ' ⭕');
+    } catch (e2) { lines.push('❌ ' + p + ': could not save'); }
+  }
+  if (btn) btn.disabled = false;
+  res.innerHTML = lines.join('<br>') || '<span style="color:#fca5a5;">No student of this homework was found in the reply.</span>';
+  if (made.length) { queueMarkedPages(made); showToast('📍 Ticks & circles added for ' + made.length + ' student(s). The checked copies are being made again in the background.', 'success'); }
+}
 // the question numbers of a task, read from the teacher's question text ("1.", "Q2", "3)" at a line start) — [] if unclear
 function hwQuestionNumbers(t) {
   var txt = plainText((t && t.instructions) || ''), set = {};
@@ -16340,11 +16428,13 @@ function hwCopyPrompt() {
     '4. Re-work every answer yourself. If the student\'s method or answer is right (even if different from yours, or written in another correct form), it is CORRECT. When in doubt, it is correct.\n' +
     '5. Before replying, check every error once more: is the question in this task? is the quoted line really on that page? If not — delete that error.\n' +
     '6. WRONG PDF: if a student\'s handwritten pages do NOT answer the questions of THIS task (another exercise, another homework, another subject, blank or unrelated pages), set "wrongPdf": true for that student and give NO questions table, NO errors, NO hints, percent 0. Otherwise "wrongPdf": false.\n' +
-    '7. HALF FIRST: if a student attempted FEWER than half of the task\'s questions, give hints ONLY for the questions they attempted — NO hint for a question they did not attempt. If they attempted half or more, give a full hint for EVERY question that is wrong, missing or not attempted.\n\n' +
+    '7. HALF FIRST: if a student attempted FEWER than half of the task\'s questions, give hints ONLY for the questions they attempted — NO hint for a question they did not attempt. If they attempted half or more, give a full hint for EVERY question that is wrong, missing or not attempted.\n' +
+    '8. MARKS ON THE PAGE (REQUIRED — the teacher\'s ✔ ticks and red ⭕ circles are drawn from them): for EVERY attempted question give "pdfPage", "page" and "box" around its FINAL ANSWER; for EVERY error give "pdfPage", "page" and "box" around the wrong line(s). Never leave them out for anything you can see on the paper.\n\n' +
     'For EACH student read their PDF and check every answer. Then reply with ONLY a JSON array (no other text, no markdown), one object per student. THE EXAMPLE BELOW ONLY SHOWS THE SHAPE — its questions and values are NOT from this task, never copy them:\n' +
     '[{"studentId":"<number from the file name>",' + (k.marks ? '"marks":<number from 0 to ' + t.maxMarks + '>,' : '') + '"percent":<0 to 100: how much of the whole task is done correctly>,"remark":"<one short overall remark for the student>",' +
     '"overall":"<2–3 sentences: which questions are right, which are wrong>",' +
-    '"questions":[{"q":"<Q-number of THIS task>","verdict":"correct | slip | wrong | skipped","note":"<short: the answer value, or see E1>"}],' +
+    '"handStart":<PDF page where this student\'s HANDWRITING starts>,' +
+    '"questions":[{"q":"<Q-number of THIS task>","verdict":"correct | slip | wrong | skipped","note":"<short: the answer value, or see E1>","pdfPage":<PDF page of its FINAL ANSWER>,"page":<handwritten page>,"box":[ymin,xmin,ymax,xmax]}],' +
     '"errors":[{"tag":"E1","q":"<Q-number of THIS task>","severity":"wrong | slip","title":"<what is wrong, short>","written":"<the student\'s own line, copied exactly>","correct":"<the correct working, short>","feedback":"<why it went wrong and how to avoid it>","pen":"<red-pen note to write beside the circle on the page: max 8 words, plain text, no LaTeX>","pdfPage":<page of the PDF FILE where this line is>,"page":<handwritten page number>,"box":[ymin,xmin,ymax,xmax]}],' +
     '"missed":["<Q-number>: <the part left out>"],"hints":["<Q-number>: Idea: … Step 1: … Step 2: … (see HOW TO WRITE A HINT)"],' +
     '"strengths":["<1–3 things done well>"],"advice":["<2–4 general tips>"],"skipped":["<Q-numbers not attempted>"],"wrongPdf":false,"resubmit":true}]\n\n' +
@@ -16458,6 +16548,7 @@ function fbNormDetail(it) {
     var qb = Array.isArray(q.box) && q.box.length === 4 ? q.box : (Array.isArray(q.box_2d) && q.box_2d.length === 4 ? q.box_2d : null);
     if (qb) { qb = qb.map(function(n) { return Math.max(0, Math.min(1000, Number(n) || 0)); }); if (qb[2] > qb[0] && qb[3] > qb[1]) row.box = qb; }
     if (Number(q.page) > 0) row.page = Math.round(Number(q.page));
+    if (Number(q.pdfPage || q.pdf_page) > 0) row.pdfPage = Math.round(Number(q.pdfPage || q.pdf_page));
     out.qtable.push(row);
   });
   var errs = Array.isArray(it.errors) ? it.errors : [];
@@ -17083,7 +17174,7 @@ async function runPgQueue() {
       var ok = false;
       if (galleryDrive()) { try { ok = await hwStoreCheckedCopy(it.t, it.phone, it.f, it.sub); } catch (e1) { ok = false; } }
       // no Drive (or the Drive did not answer): only the marked pages, kept small in the portal (as before)
-      if (!ok && fbHasBoxes(it.f) && !it.f.pgKey) ok = await hwStoreMarkedPages(it.t, it.phone, it.f, it.sub);
+      if (!ok && fbHasBoxes(it.f) && (!it.f.pgKey || it.force)) ok = await hwStoreMarkedPages(it.t, it.phone, it.f, it.sub);
       if (ok) done++;
     }
     catch (e) { failed.push(((DB.get(K.U).find(function(u) { return u.id === it.phone; }) || {}).fullName || it.phone) + ' (' + ((e && (e.code || e.message)) || 'error') + ')'); }
@@ -17488,8 +17579,7 @@ function hwCheckJson() {
       skipped: hwStrList(it.skipped || it.notAttempted), mistakes: hwStrList(it.mistakes), missed: hwStrList(it.missed || it.missedParts || it.missing), hints: hwStrList(it.hints || it.suggestions), resubmit: !!it.resubmit, checkedAt: Date.now()
     });
     // 📄 the exact handwritten page: the AI's PDF-file page minus the cover + question-paper pages of THIS student's file
-    var off = hwZipOffGet(t.id, p);
-    (fbNew.errors || []).forEach(function(e) { if (off && e.pdfPage > off) e.page = e.pdfPage - off; delete e.pdfPage; });
+    hwFixPages(fbNew, hwZipOffSure(t.id, p, it));
     // 🛡 nothing about a question that is NOT in this task (the AI sometimes invents one) — taken out, and shown to the teacher
     var qn = hwQuestionNumbers(t), gone = [];
     if (qn.length) {

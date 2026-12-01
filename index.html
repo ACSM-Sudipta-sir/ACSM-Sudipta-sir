@@ -3587,6 +3587,34 @@ async function figScanAI(cls) {
 }
 var figBulkIds = [];
 var qbFigOnly = false;   // Question Bank shows only the questions that still need a picture
+var qbPyqOnly = false, qbPyqBoard = 'ALL';   // 📜 only the board / previous-year questions (and of which board)
+// the exam a question came from: its "source" ("CBSE 2020"), else a tag in its text: "[WBCHSE 2019]", "(CBSE 2020)",
+// "NCERT Exemplar", "ISC 2018", "JEE Main 2021" … ('' = not a previous-year / board question)
+var PYQ_RE = /\b(CBSE|NCERT(?:\s*Exemplar)?|ICSE|ISC|WBCHSE|WBBSE|WB\s*Board|H\.?S\.?|Madhyamik|JEE\s*(?:Main|Advanced|Adv\.?)?|WBJEE|NEET|AIEEE|IIT(?:\s*JEE)?|Board\s*Exam)\b[\s,:\-–]*((?:19|20)\d{2})?/i;
+function pyqTagOf(q) {
+  if (!q) return '';
+  if (q.source && String(q.source).trim()) return String(q.source).trim();
+  var hay = String(q.text || '') + ' ' + String(q.explanation || '').slice(0, 300);
+  // a bracketed tag at the end of the question, or a board name with a year anywhere
+  var m = hay.match(/[\[(]\s*([^\[\]()]{0,30}?(?:CBSE|NCERT|ICSE|ISC|WBCHSE|WBBSE|WB|H\.?\s?S\.?|JEE|WBJEE|NEET|AIEEE|IIT|Board|Exemplar)[^\[\]()]{0,20}?)\s*[\])]/i);
+  if (m) return m[1].trim().slice(0, 40);
+  m = hay.match(PYQ_RE);
+  if (m && (m[2] || /NCERT|Exemplar/i.test(m[1]))) return (m[1] + (m[2] ? ' ' + m[2] : '')).replace(/\s+/g, ' ').trim();
+  return '';
+}
+// the board / exam group of a tag: "CBSE 2020" → "CBSE", "NCERT Exemplar" → "NCERT", "WBCHSE 2019" → "WB Board"
+function pyqBoardOf(tag) {
+  var s = String(tag || '').toUpperCase();
+  if (/NCERT|EXEMPLAR/.test(s)) return 'NCERT';
+  if (/CBSE/.test(s)) return 'CBSE';
+  if (/\bISC\b/.test(s)) return 'ISC';
+  if (/ICSE/.test(s)) return 'ICSE';
+  if (/WBJEE/.test(s)) return 'WBJEE';
+  if (/JEE|IIT|AIEEE/.test(s)) return /ADV/.test(s) ? 'JEE Advanced' : 'JEE Main';
+  if (/NEET/.test(s)) return 'NEET';
+  if (/WB|H\.?S|MADHYAMIK/.test(s)) return 'WB Board';
+  return 'Other';
+}
 var qbKeyOnly = false;   // Question Bank shows only the questions whose answer key looks wrong
 var qbSub = 'ALL', qbSubFor = '';   // 🧩 one sub-topic of the open chapter ('__none' = without a sub-topic)
 // opens the right Question Bank (JEE or class) first, then sets class / chapter / filters, then draws it
@@ -3729,7 +3757,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201172655';
+var APP_BUILD = '20261201223813';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7531,7 +7559,7 @@ function renderCurrentExamQuestion() {
         '</div>' +
       '</div>' +
       '<div style="font-size:1.05rem; font-weight:600; margin-bottom:16px; padding:12px; background:#090d16; border-radius:10px; border:1px solid #1e293b; overflow-x:auto;">' +
-        mx(q.text) + srcBadge(q.source) + qImgTag(q) +
+        mx(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) +
       '</div>' +
       answerAreaHtml +
       '<div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px; gap:10px;">' +
@@ -13245,6 +13273,12 @@ function renderAdminQBankContent() {
   });
 
   var inClass = qb.filter(function(q) { return activePartition === 'ALL' || (q.partition || 'Class 12') === activePartition; });
+  // 📜 the board / previous-year questions of this class (CBSE 2020, NCERT, ISC 2019, WBCHSE, JEE …) — a view of their own
+  var pyqAll = inClass.filter(function(q) { return !!pyqTagOf(q); });
+  var pyqBoards = {};
+  pyqAll.forEach(function(q) { var b = pyqBoardOf(pyqTagOf(q)); pyqBoards[b] = (pyqBoards[b] || 0) + 1; });
+  if (qbPyqBoard !== 'ALL' && !pyqBoards[qbPyqBoard]) qbPyqBoard = 'ALL';
+  if (qbPyqOnly) inClass = pyqAll.filter(function(q) { return qbPyqBoard === 'ALL' || pyqBoardOf(pyqTagOf(q)) === qbPyqBoard; });
   var chapCount = {};
   inClass.forEach(function(q) { var c = chapterOf(q); chapCount[c] = (chapCount[c] || 0) + 1; });
   var chapNames = Object.keys(chapCount).sort();
@@ -13254,6 +13288,17 @@ function renderAdminQBankContent() {
   var classCol = CLASS_COLORS[Math.max(0, parts.indexOf(activePartition)) % CLASS_COLORS.length];
   var showChapterCards = activePartition !== 'ALL' && qbChapter === 'ALL' && !qbSearchQuery && !qbFigOnly && !qbKeyOnly;
   var chapterBar = qbStillLoading() ? '' : stemFixBanner();
+  // 📜 Previous Years / Board: one tap shows only those questions (chapter by chapter), with the board / exam to choose
+  if (pyqAll.length || qbPyqOnly) {
+    chapterBar += qbPyqOnly
+      ? '<div class="fig-only-bar" style="border-color:#3b82f6; background:rgba(59,130,246,0.12); color:#bfdbfe; flex-wrap:wrap;">📜 <b>Previous Years / Board questions</b> of ' + esc(activePartition === 'ALL' ? 'all classes' : activePartition) + ' — <b>' + inClass.length + '</b> question(s)' +
+          '<button type="button" class="btn btn-slate btn-sm" style="margin-left:auto;" onclick="qbPyqOnly=false; qbPyqBoard=\'ALL\'; qbChapter=\'ALL\'; qbLimit=60; renderAdminQBankContent()">✕ Show all questions</button>' +
+          '<div style="width:100%; display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">' + [['ALL', 'All']].concat(Object.keys(pyqBoards).sort().map(function(b) { return [b, b]; })).map(function(b) {
+            var n = b[0] === 'ALL' ? pyqAll.length : pyqBoards[b[0]];
+            return '<span class="part-tab ' + (qbPyqBoard === b[0] ? 'active' : '') + '" onclick="qbPyqBoard=\'' + escA(b[0]) + '\'; qbChapter=\'ALL\'; qbLimit=60; renderAdminQBankContent()">' + esc(b[1]) + ' <span class="part-count">' + n + '</span></span>';
+          }).join('') + '</div></div>'
+      : '<div style="margin:0 0 10px 0;"><button type="button" class="btn btn-blue btn-sm" onclick="qbPyqOnly=true; qbChapter=\'ALL\'; qbLimit=60; renderAdminQBankContent()">📜 Previous Years / Board questions (' + pyqAll.length + ')</button></div>';
+  }
   if (qbStillLoading()) chapterBar += '<div class="fig-only-bar" style="border-color:#3b82f6; background:rgba(59,130,246,0.12); color:#bfdbfe;">⏳ Loading your questions… they appear here in a moment.</div>';
   if (qbFigOnly) {
     var nFigLeft = inClass.filter(function(q) { return q.needsFigure && !q.hasImage && (qbChapter === 'ALL' || chapterOf(q) === qbChapter); }).length;
@@ -13309,7 +13354,7 @@ function renderAdminQBankContent() {
           (inClass.length > 1 ? '<button type="button" class="btn btn-amber btn-sm" onclick="openFindDuplicates(\'' + escA(activePartition) + '\')" title="Find questions stored twice (also re-worded copies)">🧹 Find duplicates</button>' : '') +
           (function() { var nf = inClass.filter(function(q) { return q.needsFigure && !q.hasImage; }).length; return nf ? '<button type="button" class="btn btn-red btn-sm blink-live" onclick="openFigBulk(\'' + escA(activePartition) + '\', \'ALL\')">🖼️ ' + nf + ' need a picture</button>' : ''; })() +
           (inClass.length ? '<button type="button" class="btn btn-slate btn-sm" onclick="cleanPictureText(\'' + escA(activePartition) + '\')" title="Remove image links / base64 / [Figure] text from the questions">🧹 Clean picture text</button>' : '') +
-          (inClass.length ? '<button type="button" class="btn btn-red btn-sm" onclick="deleteClassQuestions(\'' + escA(activePartition) + '\')">🗑️ Delete all of ' + esc(activePartition) + '</button>' : '') +
+          (inClass.length && !qbPyqOnly ? '<button type="button" class="btn btn-red btn-sm" onclick="deleteClassQuestions(\'' + escA(activePartition) + '\')">🗑️ Delete all of ' + esc(activePartition) + '</button>' : '') +
         '</div>' +
       '</div>' +
       '<div class="qb-chap-grid">' + chapterCardsHtml + '</div>';
@@ -13378,7 +13423,7 @@ function renderAdminQBankContent() {
           (subtopicOf(q) ? '<div style="font-size:0.72rem; color:#93c5fd;">› ' + esc(subtopicOf(q)) + '</div>' : '') +
           '<div style="margin-top:4px; display:flex; gap:4px; flex-wrap:wrap;"><span class="badge ' + dBadge + '">' + esc(qDiff) + '</span><span class="badge ' + (both ? 'badge-mcq' : 'badge-subj') + '">' + (both ? 'MCQ + Subjective' : (hasOpts ? 'MCQ' : 'Subjective')) + '</span></div>' +
         '</td>' +
-        '<td><div style="font-weight:600; color:#fff; font-size:0.88rem;">' + mx(q.text) + srcBadge(q.source) + '</div>' +
+        '<td><div style="font-weight:600; color:#fff; font-size:0.88rem;">' + mx(q.text) + srcBadge(pyqTagOf(q)) + '</div>' +
           (q.needsFigure && !q.hasImage ? '<div style="margin-top:6px; padding:5px 8px; border-radius:8px; background:rgba(220,38,38,0.15); border:1px dashed #ef4444; font-size:0.76rem; color:#fca5a5;">🖼️ This question needs a picture' + (q.figureNote ? ': <i>' + esc(q.figureNote) + '</i>' : '') + ' — press <b>🖼️ Picture</b></div>' : '') +
           qImgTag(q) + optsHtml + (hasOpts ? keyWarnHtml(q, 'setQCorrect(\'' + escA(q.id) + '\', ' + (keyCheck(q) || {}).k + ')') : '') + ansHtml +
           (q.explanation ? '<div style="margin-top:5px; font-size:0.74rem; color:#94a3b8;">💡 ' + mx(q.explanation) + '</div>' : '') + '</td>' +

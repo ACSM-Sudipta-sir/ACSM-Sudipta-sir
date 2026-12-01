@@ -1644,8 +1644,11 @@ var REQUIRED_FOLDERS = [
   'WB Board Class 12'
 ];
 // the folder names without "(বাংলা)" — older names are renamed once, with their questions and exams
-var FOLD_RENAME = { 'WB Board Class 11-12 (বাংলা)': 'WB Board Class 11-12', 'WB Board Class 11 (বাংলা)': 'WB Board Class 11', 'WB Board Class 12 (বাংলা)': 'WB Board Class 12' };
-function foldRenamed(name) { return Object.prototype.hasOwnProperty.call(FOLD_RENAME, name) ? FOLD_RENAME[name] : name; }
+// folder list + Question Bank: the joint "WB Board Class 11-12" folder is gone — its questions go to "WB Board Class 11"
+var FOLD_RENAME = { 'WB Board Class 11-12 (বাংলা)': 'WB Board Class 11', 'WB Board Class 11-12': 'WB Board Class 11', 'WB Board Class 11 (বাংলা)': 'WB Board Class 11', 'WB Board Class 12 (বাংলা)': 'WB Board Class 12' };
+// exams already set keep the joint name (Class 11 AND 12 students wrote them; their results stay where they are)
+var TEST_RENAME = { 'WB Board Class 11-12 (বাংলা)': 'WB Board Class 11-12', 'WB Board Class 11 (বাংলা)': 'WB Board Class 11', 'WB Board Class 12 (বাংলা)': 'WB Board Class 12' };
+function foldRenamed(name, map) { map = map || FOLD_RENAME; return Object.prototype.hasOwnProperty.call(map, name) ? map[name] : name; }
 // teacher's portal: rename in the folder list, the Question Bank and the exams (each only when that list is loaded)
 function applyFolderRenames(what) {
   if (typeof cloud === 'undefined' || cloud.role !== 'admin') return;
@@ -1660,7 +1663,7 @@ function applyFolderRenames(what) {
       if (ch) DB.set(K.QB, qb);
     } else if (what === 'tests') {
       var ts = DB.get(K.T), c2 = 0;
-      ts.forEach(function(t) { var n = foldRenamed(t.targetBatch); if (t.targetBatch && n !== t.targetBatch) { t.targetBatch = n; c2++; } });
+      ts.forEach(function(t) { var n = foldRenamed(t.targetBatch, TEST_RENAME); if (t.targetBatch && n !== t.targetBatch) { t.targetBatch = n; c2++; } });
       if (c2) DB.set(K.T, ts);
     }
   } catch (e) {}
@@ -2496,7 +2499,7 @@ window.onCloudData = function(name, arr, pending) {
   }
   Store.mem[k] = JSON.stringify(arr);
   // 🏫 old folder names "… (বাংলা)" → the new names, in the questions and the exams (teacher, once)
-  if ((name === 'questions' || name === 'tests') && cloud.role === 'admin' && arr.some(function(x) { return FOLD_RENAME[name === 'questions' ? x.partition : x.targetBatch]; })) {
+  if ((name === 'questions' || name === 'tests') && cloud.role === 'admin' && arr.some(function(x) { return name === 'questions' ? FOLD_RENAME[x.partition] : TEST_RENAME[x.targetBatch]; })) {
     setTimeout(function() { applyFolderRenames(name); }, 300);
   }
   if (name === 'questions') {
@@ -3678,7 +3681,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201144836';
+var APP_BUILD = '20261201150427';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7736,7 +7739,8 @@ function renderAdminStudentsContent() {
         '<button type="button" class="btn btn-amber btn-sm stu-bulk-btn" onclick="openPassOutModal(selectedStuIds())" disabled>📦 Pass Out Selected</button>' +
         '<button type="button" class="btn btn-slate btn-sm stu-bulk-btn" onclick="openMoveStudentsModal()" disabled>⬆️ Move Class / Batch</button>' +
         '<button type="button" class="btn btn-red btn-sm stu-bulk-btn" onclick="openDeleteStudentsModal(selectedStuIds())" disabled>🗑️ Delete</button>' +
-        '<button type="button" class="btn btn-purple btn-sm" style="margin-left:auto;" onclick="openPassOutModal(null)">🎓 Year-End: Pass Out a Whole Batch</button>' +
+        '<button type="button" class="btn btn-green btn-sm" style="margin-left:auto;" onclick="openPromoteModal()">⬆️ New session: move students up a class</button>' +
+        '<button type="button" class="btn btn-purple btn-sm" onclick="openPassOutModal(null)">🎓 Year-End: Pass Out a Whole Batch</button>' +
       '</div>' +
       '<div class="qb-table-wrap"><table class="qb-table"><thead><tr><th style="width:34px;"><input type="checkbox" id="stu-chk-all" onchange="toggleStuSelectAll(this)"></th><th>Student</th><th>Class Folder</th><th>Batch No.</th><th>School / Board / Year</th><th>Guardian</th><th>Actions</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
     '</div>';
@@ -10289,6 +10293,95 @@ function openPassOutModal(preIds) {
   if (!pre) refreshPassOutBatchOptions(); else updatePassOutPreview();
 }
 
+// ================= ⬆️ NEW SESSION: every student goes up one class (Class 9 → 10, 10 → 11, 11 → 12) =================
+// Nothing else changes: login, results, fees, homework stay. A student kept back is unticked. One tap undoes it.
+var promoSel = null;   // { id: true/false }
+function promoNext(cls) { var m = String(cls || '').match(/^Class\s*(\d{1,2})$/i); if (!m) return ''; var n = Number(m[1]) + 1; return n <= 12 ? 'Class ' + n : ''; }
+function openPromoteModal() {
+  if (!teacherOnly()) return;
+  var stus = DB.get(K.U).filter(isActiveStu);
+  var byCls = {};
+  stus.forEach(function(u) { var c = u.studentClass || u.batch || ''; (byCls[c] = byCls[c] || []).push(u); });
+  if (!promoSel) { promoSel = {}; stus.forEach(function(u) { promoSel[u.id] = !!promoNext(u.studentClass || u.batch || ''); }); }
+  var order = Object.keys(byCls).sort(function(a, b) { return (Number((a.match(/\d+/) || [99])[0])) - (Number((b.match(/\d+/) || [99])[0])); });
+  var lastPromo = ''; try { lastPromo = localStorage.getItem('acsm_last_promo') || ''; } catch (e) {}
+  var canUndo = lastPromo && DB.get(K.U).some(function(u) { return u.lastPromo && u.lastPromo.id === lastPromo; });
+  var total = stus.filter(function(u) { return promoSel[u.id] && promoNext(u.studentClass || u.batch || ''); }).length;
+  document.getElementById('row-editor-body').innerHTML =
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">⬆️ New session — move students up a class</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
+    '<p style="margin:0 0 10px 0; font-size:0.84rem; color:var(--text-muted);">Every ticked student goes to the next class. Their login, exam results, fees and homework stay as they are. Untick a student who stays in the same class. West Bengal board: Class 11 starts at Sem I, Class 12 at Sem III. Class 12 does not move up — pass them out with “🎓 Pass Out” if they have finished.</p>' +
+    order.map(function(c) {
+      var list = byCls[c], nx = promoNext(c);
+      var on = list.filter(function(u) { return promoSel[u.id]; }).length;
+      return '<details class="card" style="padding:8px 12px; margin:0 0 8px 0;"' + (promoOpen === c ? ' open' : '') + '><summary style="cursor:pointer; font-weight:800;">' + esc(romanTxt(c)) + ' (' + list.length + ')  →  ' +
+          (nx ? '<span style="color:#86efac;">' + esc(romanTxt(nx)) + '</span> <span style="font-weight:600; color:var(--text-muted); font-size:0.8rem;">' + on + ' of ' + list.length + ' ticked</span>' : '<span style="color:var(--text-muted);">stays (no next class)</span>') + '</summary>' +
+        (nx ? '<div style="display:flex; gap:6px; margin:6px 0;"><button type="button" class="btn btn-slate btn-xs" onclick="promoAll(\'' + escA(c) + '\', true)">✔ All</button><button type="button" class="btn btn-slate btn-xs" onclick="promoAll(\'' + escA(c) + '\', false)">✕ None</button></div>' +
+          '<div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:4px;">' + list.map(function(u) {
+            return '<label style="display:flex; gap:6px; align-items:center; font-size:0.84rem;"><input type="checkbox"' + (promoSel[u.id] ? ' checked' : '') + ' onchange="promoSel[\'' + escA(u.id) + '\']=this.checked; promoCount()"> ' + esc(u.fullName || u.id) + '</label>';
+          }).join('') + '</div>' : '') +
+      '</details>';
+    }).join('') +
+    '<div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; margin-top:10px;">' +
+      '<button type="button" onclick="downloadBackup(true)" class="btn btn-slate">💾 Download backup first</button>' +
+      (canUndo ? '<button type="button" class="btn btn-amber" onclick="undoPromote()">↩ Undo the last move</button>' : '') +
+      '<button type="button" id="promo-go" class="btn btn-green"' + (total ? '' : ' disabled') + ' onclick="confirmPromote()">⬆️ Move ' + total + ' student(s) up</button>' +
+    '</div>';
+  document.getElementById('row-editor-modal').classList.remove('hidden');
+}
+function promoAll(cls, on) {
+  DB.get(K.U).filter(isActiveStu).forEach(function(u) { if ((u.studentClass || u.batch || '') === cls) promoSel[u.id] = on; });
+  promoOpen = cls;
+  openPromoteModal();
+}
+var promoOpen = '';
+// a tick changes only the number on the button (the open list stays open)
+function promoCount() {
+  var n = DB.get(K.U).filter(isActiveStu).filter(function(u) { return promoSel[u.id] && promoNext(u.studentClass || u.batch || ''); }).length;
+  var b = document.getElementById('promo-go');
+  if (b) { b.disabled = !n; b.textContent = '⬆️ Move ' + n + ' student(s) up'; }
+}
+function confirmPromote() {
+  var users = DB.get(K.U), id = 'p' + Date.now(), n = 0;
+  users.forEach(function(u) {
+    if (!isActiveStu(u) || !promoSel || !promoSel[u.id]) return;
+    var from = u.studentClass || u.batch || '', to = promoNext(from);
+    if (!to) return;
+    u.lastPromo = { id: id, from: from, sem: u.semester || '', at: Date.now() };
+    u.classHistory = (u.classHistory || []).concat([{ from: from, to: to, at: Date.now() }]).slice(-12);
+    if (u.batch === from) u.batch = to;
+    u.studentClass = to;
+    if (boardGroup(u.board) === 'WB') { if (to === 'Class 11') u.semester = 'Sem 1'; else if (to === 'Class 12') u.semester = 'Sem 3'; }
+    n++;
+  });
+  if (!n) return;
+  if (!confirm('Move ' + n + ' student(s) up one class now?')) return;
+  DB.set(K.U, users);
+  try { localStorage.setItem('acsm_last_promo', id); } catch (e) {}
+  promoSel = null;
+  closeModal();
+  renderAdminStudentsContent();
+  showToast('⬆️ ' + n + ' student(s) moved up a class. (Wrong? Open it again and press ↩ Undo.)', 'success');
+}
+function undoPromote() {
+  var id = ''; try { id = localStorage.getItem('acsm_last_promo') || ''; } catch (e) {}
+  if (!id || !confirm('Put the students of the last move back in their old class?')) return;
+  var users = DB.get(K.U), n = 0;
+  users.forEach(function(u) {
+    if (!u.lastPromo || u.lastPromo.id !== id) return;
+    if (u.batch === u.studentClass) u.batch = u.lastPromo.from;
+    u.studentClass = u.lastPromo.from;
+    u.semester = u.lastPromo.sem || u.semester;
+    if (u.classHistory && u.classHistory.length) u.classHistory.pop();
+    delete u.lastPromo;
+    n++;
+  });
+  DB.set(K.U, users);
+  try { localStorage.removeItem('acsm_last_promo'); } catch (e) {}
+  promoSel = null;
+  closeModal();
+  renderAdminStudentsContent();
+  showToast('↩ ' + n + ' student(s) are back in their old class.', 'success');
+}
 function confirmPassOut() {
   var ids = computePassOutIds();
   if (!ids.length) return;
@@ -12658,6 +12751,7 @@ function qbToggle(id, on) {
   if (dl) { dl.disabled = !n; dl.textContent = '🗑️ Delete selected' + (n ? ' (' + n + ')' : ''); }
   var mv = document.getElementById('qb-move-sel-btn');
   if (mv) mv.disabled = !n;
+  document.querySelectorAll('.qb-move-cls-btn').forEach(function(b) { b.disabled = !n; });
 }
 
 // ---------------- 🧹 duplicates already stored in the bank (one class) ----------------
@@ -12787,29 +12881,38 @@ function doMoveToChapter() {
   showToast('📂 ' + n + ' question(s) moved to “' + ch + '”.', 'success');
 }
 // 📦 a whole chapter → another class folder (e.g. the old joint "WB Board Class 11-12" → "WB Board Class 11")
-function openMoveChapterClass() {
+var mvClsSel = false;   // true = the ticked questions, false = the whole open chapter
+function openMoveChapterClass(selOnly) {
+  mvClsSel = !!selOnly;
   var cls = activePartition, ch = qbChapter;
-  if (cls === 'ALL' || ch === 'ALL') return;
-  var n = DB.get(K.QB).filter(function(q) { return (q.partition || 'Class 12') === cls && chapterOf(q) === ch; }).length;
+  var ids = mvClsSel ? qbSelectedIds() : [];
+  if (mvClsSel ? !ids.length : (cls === 'ALL' || ch === 'ALL')) return;
+  var n = mvClsSel ? ids.length : DB.get(K.QB).filter(function(q) { return (q.partition || 'Class 12') === cls && chapterOf(q) === ch; }).length;
   var others = DB.get(K.PARTS).filter(function(p) { return p !== cls; });
   document.getElementById('row-editor-body').innerHTML =
-    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">📦 Move “' + esc(ch) + '” to another class</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
-    '<p style="margin:0 0 10px 0; font-size:0.84rem; color:var(--text-muted);">' + n + ' question(s) of this chapter move from <b>' + esc(cls) + '</b> to the class you choose. The chapter name stays the same. Exams already set keep their own copies.</p>' +
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">📦 Move ' + (mvClsSel ? n + ' selected question(s)' : '“' + esc(ch) + '”') + ' to another class</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
+    '<p style="margin:0 0 10px 0; font-size:0.84rem; color:var(--text-muted);">' + n + ' question(s) move to the class you choose. Their chapter names stay the same. Exams already set keep their own copies.</p>' +
     '<div style="display:grid; gap:6px;">' + others.map(function(p) {
       return '<button type="button" class="btn ' + (wbClassOf(p) ? 'btn-teal' : 'btn-slate') + '" style="text-align:left;" onclick="doMoveChapterClass(\'' + escA(p) + '\')">➡️ ' + esc(p) + '</button>';
     }).join('') + '</div>';
   document.getElementById('row-editor-modal').classList.remove('hidden');
 }
 function doMoveChapterClass(to) {
-  var cls = activePartition, ch = qbChapter;
+  var cls = activePartition, ch = qbChapter, set = {};
+  if (mvClsSel) qbSelectedIds().forEach(function(id) { set[id] = 1; });
   var qb = DB.get(K.QB), n = 0;
-  qb.forEach(function(q) { if ((q.partition || 'Class 12') === cls && chapterOf(q) === ch) { q.partition = to; n++; } });
+  qb.forEach(function(q) {
+    var hit = mvClsSel ? set[q.id] : ((q.partition || 'Class 12') === cls && chapterOf(q) === ch);
+    if (hit && q.partition !== to) { q.partition = to; n++; }
+  });
   if (!n) { closeModal(); return; }
   DB.set(K.QB, qb);
+  if (mvClsSel) qbSel = {};
   closeModal();
   activePartition = to;              // show it in its new class
+  qbChapter = mvClsSel ? 'ALL' : ch;
   renderAdminQBankContent();
-  showToast('📦 ' + n + ' question(s) of “' + ch + '” moved to ' + to + '.', 'success');
+  showToast('📦 ' + n + ' question(s) moved to ' + to + '.', 'success');
 }
 function renameChapter() {
   var cls = activePartition, old = qbChapter;
@@ -13253,6 +13356,7 @@ function renderAdminQBankContent() {
       '<button type="button" class="btn btn-slate btn-sm" onclick="qbSelectShown(false)">Clear</button>' +
       '<button type="button" id="qb-del-sel-btn" class="btn btn-red btn-sm" ' + (nSel ? '' : 'disabled') + ' onclick="deleteQuestionsBulk(qbSelectedIds(), \'the ticked ones\')">🗑️ Delete selected' + (nSel ? ' (' + nSel + ')' : '') + '</button>' +
       '<button type="button" id="qb-move-sel-btn" class="btn btn-teal btn-sm" ' + (nSel ? '' : 'disabled') + ' onclick="openMoveToChapter()">📂 Move selected → chapter</button>' +
+      '<button type="button" class="btn btn-teal btn-sm qb-move-cls-btn" ' + (nSel ? '' : 'disabled') + ' onclick="openMoveChapterClass(true)">📦 Move selected → another class</button>' +
       '<button type="button" id="qb-ai-sel-btn" class="btn btn-purple btn-sm" ' + (nSel ? '' : 'disabled') + ' style="margin-left:auto;" onclick="openAiFillModal(qbSelectedIds())" title="Make the ticked questions MCQ with AI">🤖 AI for selected</button>' +
       '<button type="button" class="btn btn-purple btn-sm' + (nNeed ? ' blink-live' : '') + '" onclick="openAiFillModal()" title="All questions here without options / solution / difficulty">🤖 Complete all with AI' + (nNeed ? ' (' + nNeed + ')' : '') + '</button>' +
       '<button type="button" id="qb-make-btn" class="btn btn-red btn-sm" onclick="openMakeExamFromSelection()" ' + (nSel ? '' : 'disabled') + '>📝 Make exam from selected</button>' +

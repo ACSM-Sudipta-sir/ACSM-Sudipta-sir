@@ -3678,7 +3678,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201002256';
+var APP_BUILD = '20261201144836';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -17506,11 +17506,11 @@ function hwPickFile(taskId, change) {
     return;
   }
   var drive = driveForClass(currentUser.studentClass || currentUser.batch || '');
-  // one PDF up to 15 MB (the Drive script takes up to 35 MB; the portal stores it in pieces)
+  // one PDF up to 40 MB (above 25 MB it is made smaller on the phone first — the Drive script takes up to 35 MB)
   openPdfPicker(t.title, HW_MAX_MB, function(data, name) { return hwUploadData(t, data, name); });
   pdfPick.dest = drive ? "your teacher's Google Drive" : 'the portal';
 }
-var HW_MAX_MB = 20;
+var HW_MAX_MB = 40;      // a student may choose a PDF up to 40 MB (above 25 MB the phone makes it smaller first)
 // the student's work (one PDF data URL) → the teacher's Google Drive of the class, or the database
 async function hwUploadData(t, data, name) {
   var cls = currentUser.studentClass || currentUser.batch || '';
@@ -18546,7 +18546,38 @@ function renderSubmissionResultScreen(sub) {
 // ---------------- STUDENT: upload the written answer sheet (subjective exams) ----------------
 // Subjective exam = the student writes in the notebook and uploads ONE PDF afterwards
 function isPaperExam(t) { return !!(t && t.examFormatMode === 'Subjective'); }
-var SHEET_MAX_MB = 20;
+var SHEET_MAX_MB = 40;
+// the teacher's Drive script takes about 35 MB, and Google takes ~50 MB in one go (a PDF grows by a third on the way):
+// a PDF bigger than this is made smaller on the phone before it is sent
+var UPLOAD_SAFE_MB = 25;
+// 📦 a big PDF (scanned pages) → every page drawn again as a lighter JPEG picture → a new, much smaller PDF.
+// Tries a few qualities until it fits; returns null if it still does not fit.
+async function shrinkPdfData(data, maxBytes, onProg) {
+  var lib = await loadScriptOnce('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js', 'pdfjsLib');
+  lib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  var bin = atob(String(data).split(',')[1] || ''), bytes = new Uint8Array(bin.length);
+  for (var b = 0; b < bin.length; b++) bytes[b] = bin.charCodeAt(b);
+  bin = '';
+  var pdf = await lib.getDocument({ data: bytes }).promise, n = pdf.numPages;
+  var tries = [[1400, 0.62], [1150, 0.5], [950, 0.42]];
+  for (var k = 0; k < tries.length; k++) {
+    var W = tries[k][0], q = tries[k][1], imgs = [];
+    for (var i = 1; i <= n; i++) {
+      var page = await pdf.getPage(i), v1 = page.getViewport({ scale: 1 });
+      var vp = page.getViewport({ scale: Math.min(2.5, W / v1.width) });
+      var c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: g, viewport: vp }).promise;
+      imgs.push(c.toDataURL('image/jpeg', q));
+      c.width = c.height = 0;
+      if (onProg) onProg(i, n, k + 1);
+    }
+    var out = await imagesToPdf(imgs);
+    imgs = null;
+    if (out.length * 0.75 <= maxBytes) return out;
+  }
+  return null;
+}
 
 // ---- keep the phone screen ON (subjective exam, uploading, homework) ----
 var wakeLock = null, wakeWanted = false;
@@ -18620,6 +18651,24 @@ async function pdfPickFile(f) {
   if (!(f.type === 'application/pdf' || /\.pdf$/i.test(f.name) || head === '%PDF-')) { renderPdfPicker('❌ This is not a PDF file. Please choose your PDF (it is usually in Downloads or WhatsApp → Documents).'); return; }
   var data = await readAsDataUrl(f);
   if (data.indexOf('data:application/pdf') !== 0) data = 'data:application/pdf;base64,' + data.split(',')[1];
+  // 📦 a big PDF is made smaller first (the pages stay readable), so the Drive takes it
+  if (f.size > UPLOAD_SAFE_MB * 1024 * 1024) {
+    pdfPick.busy = true;
+    var mbIn = Math.round(f.size / 104857.6) / 10;
+    renderPdfPicker('📦 Your PDF is ' + mbIn + ' MB — making it smaller for the upload… (keep this screen open)');
+    try {
+      var small = await shrinkPdfData(data, UPLOAD_SAFE_MB * 1024 * 1024, function(i, n, round) {
+        var st = document.getElementById('pp-status');
+        if (st) st.innerHTML = '📦 Your PDF is ' + mbIn + ' MB — making it smaller' + (round > 1 ? ' (try ' + round + ')' : '') + '… page <b>' + i + ' of ' + n + '</b>. Keep this screen open.';
+      });
+      if (!small) { pdfPick.busy = false; renderPdfPicker('❌ This PDF is too big even after making it smaller. Scan it again in “small / medium” size, or send fewer pages.'); return; }
+      data = small;
+    } catch (e) {
+      pdfPick.busy = false;
+      renderPdfPicker('❌ Could not make this PDF smaller on this phone. Scan it again in “small / medium” size (under ' + UPLOAD_SAFE_MB + ' MB) and try again.');
+      return;
+    }
+  }
   pdfPickFinish(data, f.name, 0);
 }
 function pdfPickImgs(fileList) {

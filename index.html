@@ -3729,7 +3729,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201171403';
+var APP_BUILD = '20261201172655';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15399,6 +15399,8 @@ function missStreaks(u, data) {
     var redoPending = f && f.status === 'checked' && f.resubmit && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
     var at = 0, miss = false;
     if (redoPending) { at = Number(f.checkedAt || 0) + c.redoDays * 86400000; if (now <= at) return; miss = true; }   // the redo was not done in time
+    // 🗑️ the teacher removed a wrong PDF: a few days to upload the right one before it counts as not submitted
+    else if (f && f.status === 'missing' && f.reupload && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) { at = Number(f.checkedAt || 0) + c.redoDays * 86400000; if (now <= at) return; miss = true; }
     else if (f && f.status === 'missing' && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) { at = Number(t.dueAtMs || f.checkedAt || 0); miss = true; }
     else if (s) { at = Number(t.dueAtMs || s.uploadedAt || 0); }
     else if (t.dueAtMs && now > t.dueAtMs) { at = Number(t.dueAtMs); miss = true; }
@@ -16058,7 +16060,7 @@ function renderHwDetail() {
       : (hwOverdue(t) ? '<span style="color:#fca5a5;">❌ Not submitted</span>' : '<span style="color:var(--text-muted);">⏳ Not yet</span>');
     var fbTxt = !f ? (s ? '<span class="badge" style="background:#dc2626; color:#fff;">🆕 NEW — to check</span>' : '<span style="color:var(--text-muted);">—</span>')
       : (f.status === 'missing' && s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)) ? '<span class="badge" style="background:#dc2626; color:#fff;">🆕 sent late — to check</span>'
-      : (f.status === 'missing' ? '<span style="color:#fca5a5;">Remark given</span>'
+      : (f.status === 'missing' ? (f.reupload ? '<span style="color:#fcd34d;">🗑️ PDF deleted — waiting for the right one</span>' : '<span style="color:#fca5a5;">Remark given</span>')
         : (f.wrongPdf ? '<span class="badge" style="background:#7f1d1d; color:#fff;">❌ Wrong PDF — told to send the right one</span>' : '<span style="color:#86efac;">✔ Checked</span>') + (f.halfRule ? ' <span style="font-size:0.72rem; color:#fde68a;">✋ &lt; half tried</span>' : '') + (k.marks && f.marks !== null && f.marks !== undefined ? ' <b>' + f.marks + ' / ' + (t.maxMarks || '') + '</b>' : '') +
           (s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0) ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (f.resubmit ? '<br><span style="font-size:0.72rem; color:#fde68a;">asked to correct</span>' : '')));
     return '<tr>' +
@@ -16071,6 +16073,7 @@ function renderHwDetail() {
         (s && s.fileUrl ? '<a class="btn btn-slate btn-xs" href="' + escA(s.fileUrl) + '" target="_blank" rel="noopener" title="Open in Google Drive">📂 Drive</a>' : '') +
         (f ? '<button type="button" class="btn btn-teal btn-xs" onclick="openHwFeedbackView(\'' + escA(u.id) + '\')">👁 View</button><button type="button" class="btn btn-blue btn-xs" onclick="hwFeedbackPdf([\'' + escA(u.id) + '\'])">📄 PDF</button>' : '') +
         '<button type="button" class="btn btn-amber btn-xs" onclick="openHwFeedbackModal(\'' + escA(u.id) + '\')">✍️ Feedback</button>' +
+        (s ? '<button type="button" class="btn btn-red btn-xs" onclick="hwTeacherDeleteSub(\'' + escA(u.id) + '\')" title="A wrong PDF: delete it — the student can upload the right one (also after the closing time)">🗑️ Delete PDF</button>' : '') +
       '</div></td></tr>';
   }).join('') || '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">No active students in this class.</td></tr>';
   document.getElementById('admin-body-content').innerHTML =
@@ -17559,6 +17562,37 @@ async function hwDeleteFeedback(phone) {
   await reloadHwDetail(false);
 }
 
+// 🗑️ the teacher deletes a student's (wrong) PDF: the student is told and may upload the right one — also after the
+// closing time, for the next few days (it does not count as "not submitted" in that time)
+async function hwTeacherDeleteSub(phone) {
+  var d = hwDetail, t = d && d.task, s = d && d.subs[phone];
+  if (!s) return;
+  var u = DB.get(K.U).find(function(x) { return x.id === phone; }) || {};
+  if (!confirm('Delete the PDF of ' + (u.fullName || phone) + ' for “' + (t.title || '') + '”?\n\nThe student is told to upload the right PDF and can do it even after the closing time.')) return;
+  try {
+    await FBAPI.hwSubDelete(s.id || (t.id + '_' + phone));
+    await FBAPI.hwFeedbackSave({ id: t.id + '_' + phone, taskId: t.id, studentId: phone, status: 'missing', reupload: true,
+      marks: null, maxMarks: 0, remark: '🗑️ Your teacher removed the PDF you sent (it was not the right file). Please upload the RIGHT PDF now.',
+      summary: '', mistakes: [], hints: [], checkedAt: Date.now() });
+    delete d.subs[phone];
+    showToast('🗑️ Deleted. ' + (u.fullName || phone) + ' can upload the right PDF now.', 'success');
+    await reloadHwDetail(false);
+  } catch (e) { showToast('Could not delete: ' + ((e && e.code) || 'error'), 'error'); }
+}
+// 🗑️ the student deletes their own PDF (before the teacher checks it) and uploads again
+async function hwStudentDeleteSub(taskId) {
+  var t = (hwCache || []).find(function(x) { return x.id === taskId; }), s = hwMineCache && hwMineCache.subs[taskId];
+  if (!t || !s || !currentUser) return;
+  if (!confirm('Delete the PDF you sent? Then upload the right one.')) return;
+  try {
+    await FBAPI.hwSubDelete(s.id || (taskId + '_' + currentUser.id));
+    delete hwMineCache.subs[taskId];
+    renderStudentDashContent();
+    showToast('🗑️ Deleted — now upload the right PDF.', 'success');
+  } catch (e) {
+    showToast(e && e.code === 'permission-denied' ? 'Deleting is not allowed here — press ✏️ Change PDF to send the right one instead.' : 'Could not delete — check your internet and try again.', 'error');
+  }
+}
 async function hwRemarkMissing() {
   var d = hwDetail, t = d.task, k = HW_KINDS[hwKind(t)];
   var missing = hwStudentsOf(t).filter(function(u) { return !d.subs[u.id] && !d.fb[u.id]; });
@@ -17617,9 +17651,9 @@ function renderStudentHwHtml(u) {
       })() : '');
     } else if (f && f.status === 'missing') {
       var lateSub = s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0);
-      status = '<div style="background:rgba(220,38,38,0.12); border:1px solid #dc2626; border-radius:10px; padding:10px 12px; color:#fca5a5;"><b>❌ Not submitted</b>' + (f.remark ? '<div style="color:#fecaca; margin-top:4px;">💬 ' + esc(f.remark) + '</div>' : '') +
-        (!lateSub && (f.lockWarn || missLockWarnText()) ? '<div class="blink-live" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:#7f1d1d; color:#fff; font-weight:700;">' + esc(f.lockWarn || missLockWarnText()) + '</div>' : '') +
-        (lateSub ? '<div style="color:#86efac; margin-top:6px;">📤 Submitted later on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' + hwChangeBoxHtml(t, s) :(hwCanUpload(t) ? '<button type="button" class="btn btn-purple btn-sm" style="margin-top:8px;" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Submit it now (PDF)</button>' : '')) + '</div>';
+      status = '<div style="background:rgba(220,38,38,0.12); border:1px solid #dc2626; border-radius:10px; padding:10px 12px; color:#fca5a5;"><b>' + (f.reupload ? '🗑️ Your PDF was removed by your teacher' : '❌ Not submitted') + '</b>' + (f.remark ? '<div style="color:#fecaca; margin-top:4px;">💬 ' + esc(f.remark) + '</div>' : '') +
+        (!lateSub && !f.reupload && (f.lockWarn || missLockWarnText()) ? '<div class="blink-live" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:#7f1d1d; color:#fff; font-weight:700;">' + esc(f.lockWarn || missLockWarnText()) + '</div>' : '') +
+        (lateSub ? '<div style="color:#86efac; margin-top:6px;">📤 Submitted later on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' + hwChangeBoxHtml(t, s) :((hwCanUpload(t) || f.reupload) ? '<button type="button" class="btn btn-purple btn-sm" style="margin-top:8px;" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 ' + (f.reupload ? 'Upload the right PDF' : 'Submit it now (PDF)') + '</button>' : '')) + '</div>';
     } else if (s) {
       status = '<div class="hw-done"><span class="hw-done-tick">✅ Submitted</span><span>' + fmtDateTime(s.uploadedAt) + (s.late ? ' <span class="badge badge-hard">late</span>' : '') + (s.changed ? ' <span class="badge" style="background:#1e293b; color:#93c5fd;">changed ' + s.changed + '×</span>' : '') + ' — waiting for your teacher to check it.</span></div>' +
         hwChangeBoxHtml(t, s);
@@ -17670,8 +17704,10 @@ function hwChangeBoxHtml(t, s) {
   if (!hwCanChange(t, s)) return '';
   return '<div style="margin-top:8px; padding:9px 11px; border-radius:10px; background:rgba(59,130,246,0.10); border:1px dashed #3b82f6;">' +
     '<div style="font-size:0.82rem; color:#bfdbfe; margin-bottom:6px;">📄 Sent: <b>' + esc(s.name || 'your PDF') + '</b>' + (s.sizeKb ? ' (' + (s.sizeKb >= 1024 ? (s.sizeKb / 1024).toFixed(1) + ' MB' : s.sizeKb + ' KB') + ')' : '') + '<br>' +
-      'Uploaded the <b>wrong PDF</b> by mistake? You can change it until your teacher checks it.</div>' +
-    '<button type="button" class="btn btn-blue btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\', true)">✏️ Change PDF (upload the right one)</button></div>';
+      'Uploaded the <b>wrong PDF</b> by mistake? You can change or delete it until your teacher checks it.</div>' +
+    '<div style="display:flex; gap:6px; flex-wrap:wrap;"><button type="button" class="btn btn-blue btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\', true)">✏️ Change PDF (upload the right one)</button>' +
+    // delete only while the upload is open (after the closing time "Change" keeps your place, delete would not)
+    (hwCanUpload(t) ? '<button type="button" class="btn btn-red btn-sm" onclick="hwStudentDeleteSub(\'' + escA(t.id) + '\')">🗑️ Delete my PDF</button>' : '') + '</div></div>';
 }
 var hwUploadTask = '', hwChanging = false;
 function hwPickFile(taskId, change) {
@@ -17683,7 +17719,7 @@ function hwPickFile(taskId, change) {
   if (change && !hwChanging) { showToast('Your teacher has already checked this copy — it cannot be changed now.', 'error'); return; }
   // ⏰ outside the teacher's window (a correction the teacher asked for is always allowed; so is changing a wrong PDF before it is checked)
   var fb = hwMineCache && hwMineCache.fb[t.id];
-  if (!hwChanging && !(fb && fb.status === 'checked' && fb.resubmit) && !hwCanUpload(t)) {
+  if (!hwChanging && !(fb && fb.status === 'checked' && fb.resubmit) && !(fb && fb.reupload) && !hwCanUpload(t)) {
     showToast(hwNotOpenYet(t) ? '🔒 Submission opens on ' + fmtDateTime(t.openAtMs) + '.' : '⛔ Submission closed on ' + fmtDateTime(t.dueAtMs) + '.', 'error');
     return;
   }
@@ -20641,6 +20677,11 @@ window.FBAPI = {
     for (const d of s1.docs) { await fileDelete("hwsubfiles", d.data().id); await deleteDoc(d.ref); }
     const s2 = await getDocs(query(collection(db, "hwfeedback"), where("taskId", "==", String(id))));
     for (const d of s2.docs) await deleteDoc(d.ref);
+  },
+  // 🗑️ one student's uploaded copy (a wrong PDF): the record and its stored pieces
+  hwSubDelete: async function (id) {
+    await deleteDoc(doc(db, "hwsubs", docId(id)));
+    try { await fileDelete("hwsubfiles", id); } catch (e) {}
   },
   hwQuestionSave: function (id, dataUrl) { return fileSave("hwfiles", id, dataUrl, {}); },
   hwQuestionGet: function (id) { return fileGet("hwfiles", id); },

@@ -1786,7 +1786,8 @@ function updateWorkAlerts() {
 window.onHwSubs = function(list) {
   var prev = hwSubsLive;
   hwSubsLive = list;
-  ensureHwFbLive();
+  // (the big feedback list is NOT read here any more — only when the Homework page is opened, or for the lock rule:
+  // reading it at every opening made the whole portal slow)
   updateWorkAlerts();
   // 🔔 a copy that came in just now (while the portal is open): a message to the teacher at once
   if (prev && cloud.role === 'admin') {
@@ -3681,7 +3682,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201150427';
+var APP_BUILD = '20261201164258';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15468,7 +15469,8 @@ async function runMissCheck(force) {
   if (!adminDataLoaded()) { setTimeout(function() { runMissCheck(true); }, 15000); return; }
   // 💰 the upload records come live already (hwSubsLive) and the feedback records are watched live (read once per
   // session, then only the changes) — before, all of them were read again in full every 10 minutes
-  if (FBAPI.watchHwFeedback && !hwFbLive) { ensureHwFbLive(); return; }   // runs again as soon as the feedback list has arrived
+  // runs again as soon as the feedback list has arrived — read 20 s after opening, so the pages open first
+  if (FBAPI.watchHwFeedback && !hwFbLive) { if (!runMissCheck.waiting) { runMissCheck.waiting = true; setTimeout(ensureHwFbLive, 20000); } return; }
   missRunning = true; missRunAt = Date.now();
   try {
     var r = await Promise.all([
@@ -15749,6 +15751,9 @@ function loadHw(force) {
 
 // ===== teacher: list of tasks =====
 function renderAdminHwContent() {
+  // the Homework page needs the "checked or not" list (for the 🆕 / 🔁 counts): read once per session, a little later
+  // (so the page itself and the copies open first)
+  if (!hwFbLive) setTimeout(ensureHwFbLive, 2500);
   if (hwDetail) return renderHwDetail();
   if (!hwCache) loadHw(false);
   var k = HW_KINDS[hwAdminKind];
@@ -15919,8 +15924,10 @@ async function openHwDetail(id) {
 }
 async function reloadHwDetail(selectNew) {
   if (!hwDetail) return;
+  hwDetail.loadErr = false;
   try {
-    var r = await FBAPI.hwSubsFor(hwDetail.task.id);
+    // never an endless "Loading…": after 30 s it says so and offers 🔁 Try again
+    var r = await withTimeout(FBAPI.hwSubsFor(hwDetail.task.id), 30000);
     hwDetail.subs = {}; hwDetail.fb = {};
     r.subs.forEach(function(s) { hwDetail.subs[s.studentId] = s; });
     r.feedback.forEach(function(f) { hwDetail.fb[f.studentId] = f; });
@@ -15928,7 +15935,10 @@ async function reloadHwDetail(selectNew) {
       hwDetail.sel = {};
       Object.keys(hwDetail.subs).forEach(function(p) { if (hwNeedsCheck(p)) hwDetail.sel[p] = true; });
     }
-  } catch (e) { showToast('Could not load the submissions: ' + ((e && e.code) || 'error'), 'error'); }
+  } catch (e) {
+    hwDetail.loadErr = true;
+    showToast(e && e.code === 'app/slow' ? '🐢 The internet is slow — the copies did not come in 30 seconds. Press 🔁 Try again.' : 'Could not load the submissions: ' + ((e && e.code) || 'error') + (e && e.code === 'resource-exhausted' ? ' — today\'s free Firebase limit is used up (it opens again at about 1:30 pm).' : ''), 'error');
+  }
   hwDetail.loading = false;
   if (currentAdminTab === 'hw') renderHwDetail();
   try { hwPublishRank(hwDetail); } catch (e) {}     // 🏆 the class rank list of this homework (students see it)
@@ -16018,7 +16028,8 @@ function renderHwDetail() {
           return fu ? '<a class="btn btn-blue btn-xs" href="' + escA(fu) + '" target="_blank" rel="noopener">📂 Open the Drive folder</a>' : '';
         })() +
       '</div>' +
-      (d.loading ? '<p style="color:var(--text-muted);">Loading…</p>' :
+      (d.loading ? '<p style="color:var(--text-muted);">⏳ Loading the copies…</p>' :
+       d.loadErr ? '<p style="color:#fca5a5;">The copies could not be loaded. <button type="button" class="btn btn-amber btn-sm" onclick="hwDetail.loading=true; renderHwDetail(); reloadHwDetail(false);">🔁 Try again</button></p>' :
       '<div style="background:#090d16; border:1px solid #334155; border-radius:12px; padding:12px; margin-bottom:12px;">' +
         '<div style="font-weight:800; color:#fcd34d; margin-bottom:6px;">Check in steps</div>' +
         '<div style="font-size:0.8rem; color:#cbd5e1; line-height:1.7; margin-bottom:8px;">① Select the sheets (all, or only the new ones) → ② <b>Download ZIP</b> (keep it in your Google Drive if you like) → ③ <b>Copy the AI prompt</b>, give it with the PDFs to Claude / Gemini → ④ <b>Paste its JSON reply</b> here. Repeat later for the next students.</div>' +

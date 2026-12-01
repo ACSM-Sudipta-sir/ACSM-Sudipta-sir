@@ -3757,7 +3757,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201223813';
+var APP_BUILD = '20261201224749';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15819,12 +15819,41 @@ function saveBlobAs(blob, name) {
   setTimeout(function() { URL.revokeObjectURL(url); }, 60000);
 }
 
+var hwLoadSlow = false;
+// what to do when this computer's browser does not bring the list (the phone does): other tabs / the saved copy
+function hwSlowHelpHtml() {
+  return '<div class="card" style="border:2px solid #f59e0b; background:rgba(245,158,11,0.10);">' +
+    '<div style="font-weight:900; color:#fde68a;">🐢 The homework list did not come on this computer</div>' +
+    '<ol style="margin:8px 0 10px 18px; padding:0; line-height:1.8; font-size:0.88rem; color:#fef3c7;">' +
+      '<li>Close the <b>other tabs / windows</b> of this portal (only ONE may be open), then press 🔁 Try again.</li>' +
+      '<li>Still not? Press <b>🧹 Repair</b> — it clears only the copy saved in this browser (your data stays safe in the cloud, you stay logged in) and opens again.</li>' +
+    '</ol>' +
+    '<div style="display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn btn-amber" onclick="hwLoadSlow=false; renderAdminHwContent(); loadHw(true);">🔁 Try again</button>' +
+    '<button type="button" class="btn btn-slate" onclick="cloudRepair()">🧹 Repair this browser</button></div></div>';
+}
+// 🗂️ the portal open in two tabs of the same browser makes the saved copy wait — say it at once
+(function() {
+  if (!window.BroadcastChannel) return;
+  try {
+    var bc = new BroadcastChannel('acsm-portal-tabs');
+    bc.onmessage = function(e) {
+      if (e.data === 'hello') bc.postMessage('here');
+      else if (e.data === 'here' && !window.__otherTabWarned) {
+        window.__otherTabWarned = true;
+        setTimeout(function() { if (typeof showToast === 'function') showToast('⚠️ This portal is open in ANOTHER tab / window too. Close the other one — two open tabs make the portal slow or stuck on "Loading…".', 'error'); }, 2500);
+      }
+    };
+    bc.postMessage('hello');
+  } catch (e) {}
+})();
 function loadHw(force) {
   if (hwLoading || (hwCache && !force)) return;
-  hwLoading = true;
+  hwLoading = true; hwLoadSlow = false;
   var jobs = [FBAPI.hwTasks()];
   if (cloud.role === 'student' && currentUser) jobs.push(FBAPI.hwMine(currentUser.id));
-  Promise.all(jobs).then(function(r) {
+  // never an endless "Loading…" (a browser whose saved copy is stuck — e.g. the portal open in two tabs)
+  withTimeout(Promise.all(jobs), 25000).then(function(r) {
+    hwLoadSlow = false;
     hwCache = r[0].sort(function(a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
     if (r[1]) {
       hwMineCache = { subs: {}, fb: {} };
@@ -15832,9 +15861,12 @@ function loadHw(force) {
       r[1].feedback.forEach(function(f) { hwMineCache.fb[f.taskId] = f; });
     }
   }).catch(function(e) {
-    hwCache = hwCache || [];
-    if (cloud.role === 'student') hwMineCache = hwMineCache || { subs: {}, fb: {} };
-    showToast('Could not load homework' + (e && e.code === 'permission-denied' ? ' (publish the new Firestore rules).' : '.'), 'error');
+    if (e && e.code === 'app/slow') { hwLoadSlow = true; }      // the page shows Try again / Repair
+    else {
+      hwCache = hwCache || [];
+      if (cloud.role === 'student') hwMineCache = hwMineCache || { subs: {}, fb: {} };
+    }
+    showToast(e && e.code === 'app/slow' ? '🐢 The homework list did not come in 25 seconds — see the buttons on the page.' : 'Could not load homework' + (e && e.code === 'permission-denied' ? ' (publish the new Firestore rules).' : (e && e.code === 'resource-exhausted' ? ' — today\'s free Firebase limit is used up.' : '.')), 'error');
   }).then(function() {
     hwLoading = false;
     if (cloud.role === 'admin' && currentAdminTab === 'hw' && !hwDetail) renderAdminHwContent();
@@ -15893,7 +15925,8 @@ function renderAdminHwContent() {
       hwCheckBannerHtml() +
       '<div class="view-switch">' + tab('homework') + tab('assignment') + '</div>' +
       '<div style="margin:10px 0;"><select class="select" style="max-width:220px; margin:0;" onchange="hwClassFilter=this.value; renderAdminHwContent();">' + filtOpts + '</select></div>' +
-      (hwCache ? '<div class="grid-2">' + (cards || '<div class="card"><p style="color:var(--text-muted); margin:0;">Nothing yet. Press “+ New ' + k.title + '”.</p></div>') + '</div>' : '<p style="color:var(--text-muted);">Loading…</p>') +
+      (hwCache ? '<div class="grid-2">' + (cards || '<div class="card"><p style="color:var(--text-muted); margin:0;">Nothing yet. Press “+ New ' + k.title + '”.</p></div>') + '</div>'
+        : hwLoadSlow ? hwSlowHelpHtml() : '<p style="color:var(--text-muted);">Loading…</p>') +
     '</div>';
 }
 

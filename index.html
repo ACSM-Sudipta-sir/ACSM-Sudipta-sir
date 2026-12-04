@@ -3933,7 +3933,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261205004421';
+var APP_BUILD = '20261205005027';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -4276,6 +4276,67 @@ function semestersFor(cls) {
   return [];
 }
 function semName(s) { return romanTxt(String(s || '').replace('Sem', 'Semester')); }
+
+// ---------- one class list with the board in it: Class XI (WB) • Class XI (ISC) • Class XI (CBSE) • Class XII (WB) … ----------
+// Class 11 / 12 are shown once per board. A form keeps class and board apart, as before:
+// a picking box keeps the class as its value and says the board in data-b (the board box follows it);
+// a filter box uses "Class 12|WB" as its value (clsKeyCls / clsKeyBoard read it).
+var CLS_BOARDS = [['WB', 'WB'], ['CISCE', 'ISC'], ['CBSE', 'CBSE']];
+function clsHasBoards(c) { return /^\s*Class\s*1[12]\s*$/i.test(String(c || '')); }
+function clsBoardShort(g) { var x = CLS_BOARDS.find(function(b) { return b[0] === g; }); return x ? x[1] : ''; }
+function clsKeyCls(k) { return String(k || 'ALL').split('|')[0] || 'ALL'; }
+function clsKeyBoard(k) { return String(k || '').split('|')[1] || 'ALL'; }
+// "Class 12|WB" → "Class XII (WB)"
+function clsKeyName(k) {
+  var c = clsKeyCls(k), b = clsKeyBoard(k);
+  if (c === 'ALL') return 'All classes';
+  return romanTxt(c) + (clsHasBoards(c) ? (b !== 'ALL' && clsBoardShort(b) ? ' (' + clsBoardShort(b) + ')' : ' (all boards)') : '');
+}
+// does a thing given to board(s) `have` ("ALL", "WB", "WB,CBSE", "WBCHSE" …) belong to board `want`?
+function boardFits(want, have) {
+  if (!want || want === 'ALL' || !have || have === 'ALL') return true;
+  return String(have).split(',').some(function(x) { return x === want || boardGroup(x) === want; });
+}
+// a filter key ("ALL" / "Class 10" / "Class 12|WB") against a thing's class and board
+function clsKeyHit(k, cls, board) {
+  if (!k || k === 'ALL') return true;
+  return (cls || 'ALL') === clsKeyCls(k) && boardFits(clsKeyBoard(k), board);
+}
+// <option>s for a PICKING box: value = the class; Class 11 / 12 come as "(all boards)", "(WB)", "(ISC)", "(CBSE)"
+function clsBoardOptsHtml(list, selCls, selBoard, suffix) {
+  var one = String(selBoard || 'ALL');
+  if (one.indexOf(',') !== -1 || !clsBoardShort(one)) one = 'ALL';
+  suffix = suffix || '';
+  return list.map(function(c) {
+    var nm = romanTxt(c);
+    if (!clsHasBoards(c)) return '<option value="' + escA(c) + '"' + (selCls === c ? ' selected' : '') + '>' + esc(nm + suffix) + '</option>';
+    return '<option value="' + escA(c) + '" data-b="ALL"' + (selCls === c && one === 'ALL' ? ' selected' : '') + '>' + esc(nm + ' (all boards)' + suffix) + '</option>' +
+      CLS_BOARDS.map(function(b) {
+        return '<option value="' + escA(c) + '" data-b="' + b[0] + '"' + (selCls === c && one === b[0] ? ' selected' : '') + '>' + esc(nm + ' (' + b[1] + ')' + suffix) + '</option>';
+      }).join('');
+  }).join('');
+}
+// <option>s for a FILTER box: value "Class 12|WB"; count(key) may add "(n)"
+function clsFilterOptsHtml(list, cur, allLabel, count) {
+  var o = function(k, label) { return '<option value="' + escA(k) + '"' + (cur === k ? ' selected' : '') + '>' + esc(label) + (count ? ' (' + count(k) + ')' : '') + '</option>'; };
+  return o('ALL', allLabel || 'All classes') + list.map(function(c) {
+    if (!clsHasBoards(c)) return o(c, romanTxt(c));
+    return o(c, romanTxt(c) + ' (all boards)') + CLS_BOARDS.map(function(b) { return o(c + '|' + b[0], romanTxt(c) + ' (' + b[1] + ')'); }).join('');
+  }).join('');
+}
+// the board a picking box's choice stands for, or null (a class without boards: leave the board box alone)
+function clsPickedBoard(sel) {
+  var o = sel && sel.options[sel.selectedIndex];
+  return o && o.hasAttribute('data-b') ? o.getAttribute('data-b') : null;
+}
+// the board was changed in its own box: point the class box at the matching "(WB)" / "(ISC)" / "(CBSE)" line
+function clsBoardSync(sel, board) {
+  if (!sel || !clsHasBoards(sel.value)) return;
+  var c = sel.value, b = clsBoardShort(board) ? board : 'ALL';
+  for (var i = 0; i < sel.options.length; i++) {
+    if (sel.options[i].value === c && sel.options[i].getAttribute('data-b') === b) { sel.selectedIndex = i; return; }
+  }
+}
 
 // ---------- classes & semesters shown in Roman numerals (Class 12 → Class XII, Sem 1 → Sem I) ----------
 // Only what is SHOWN changes; the saved data keeps "Class 12" / "Sem 1", so nothing else breaks.
@@ -6681,7 +6742,7 @@ function noticeBoardOpts(sel, cls) {
 }
 function noticeBoardRedraw(prefix) {
   var c = document.getElementById(prefix + '-target'), b = document.getElementById(prefix + '-board');
-  if (c && b) b.innerHTML = noticeBoardOpts(b.value, c.value);
+  if (c && b) { var pb = clsPickedBoard(c); b.innerHTML = noticeBoardOpts(pb || b.value, c.value); if (pb) b.value = pb; }
 }
 
 function renderNoticePreviewForAdmin() {
@@ -6712,7 +6773,7 @@ function renderAdminNoticesContent() {
   var parts = studentClasses();
   var list = sortedNotices();
   var opts = '<option value="ALL">📣 All students</option>';
-  for (var i = 0; i < parts.length; i++) opts += '<option value="' + escA(parts[i]) + '">' + esc(parts[i]) + ' students only</option>';
+  opts += clsBoardOptsHtml(parts, '', 'ALL', ' students only');
 
   var rows = '';
   for (var k = 0; k < list.length; k++) {
@@ -6745,7 +6806,7 @@ function renderAdminNoticesContent() {
       noticeImgPickHtml('nt') +
       '<label class="label">Send to</label>' +
       '<div class="grid-2"><div><select id="nt-target" class="select" onchange="noticeBoardRedraw(\'nt\')">' + opts + '</select></div>' +
-      '<div><select id="nt-board" class="select">' + noticeBoardOpts('ALL', 'ALL') + '</select></div></div>' +
+      '<div><select id="nt-board" class="select" onchange="clsBoardSync(document.getElementById(\'nt-target\'), this.value)">' + noticeBoardOpts('ALL', 'ALL') + '</select></div></div>' +
       '<button type="button" id="nt-post-btn" onclick="postNotice()" class="btn btn-amber">📢 Post Notice</button>' +
     '</div>' +
     '<h3 style="margin:18px 2px 10px 2px;">Posted Notices (' + list.length + ')</h3>' +
@@ -6910,7 +6971,7 @@ function openNoticeEditModal(id) {
   if (!n) return;
   var parts = studentClasses();
   var opts = '<option value="ALL"' + ((!n.target || n.target === 'ALL') ? ' selected' : '') + '>📣 All students</option>';
-  for (var i = 0; i < parts.length; i++) opts += '<option value="' + escA(parts[i]) + '"' + (n.target === parts[i] ? ' selected' : '') + '>' + esc(parts[i]) + ' students only</option>';
+  opts += clsBoardOptsHtml(parts, n.target || '', n.board || 'ALL', ' students only');
   var m = document.getElementById('row-editor-modal');
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">' +
@@ -6926,7 +6987,7 @@ function openNoticeEditModal(id) {
       '<label style="margin-left:8px; color:#fca5a5; cursor:pointer;"><input type="checkbox" id="nt-edit-noimgs"> Remove them</label></div>' : '') +
     noticeImgPickHtml('nt-edit', n.imgs && n.imgs.length ? '🖼 Or choose new pictures to replace them (up to ' + NOTICE_IMG_MAX + ')' : '') +
     '<label class="label">Send to</label><div class="grid-2"><div><select id="nt-edit-target" class="select" onchange="noticeBoardRedraw(\'nt-edit\')">' + opts + '</select></div>' +
-    '<div><select id="nt-edit-board" class="select">' + noticeBoardOpts(n.board || 'ALL', n.target || 'ALL') + '</select></div></div>' +
+    '<div><select id="nt-edit-board" class="select" onchange="clsBoardSync(document.getElementById(\'nt-edit-target\'), this.value)">' + noticeBoardOpts(n.board || 'ALL', n.target || 'ALL') + '</select></div></div>' +
     '<div style="display:flex; justify-content:flex-end; gap:10px;">' +
       '<button type="button" onclick="closeModal()" class="btn btn-slate">Cancel</button>' +
       '<button type="button" id="nt-edit-save" onclick="saveNoticeEdit(\'' + esc(id) + '\')" class="btn btn-green">💾 Save</button>' +
@@ -7900,8 +7961,14 @@ function stuSearchInput(v) {
 function classTabsFor(stus, renderFn) {
   var html = '<span class="part-tab ' + (stuClassFilter === 'ALL' ? 'active' : '') + '" onclick="stuClassFilter=\'ALL\'; stuSemFilter=\'ALL\'; ' + renderFn + '()">All Classes <span class="part-count">' + stus.length + '</span></span>';
   studentClasses().forEach(function(cl) {
-    var n = stus.filter(function(s) { return (s.studentClass || s.batch) === cl; }).length;
-    html += '<span class="part-tab ' + (stuClassFilter === cl ? 'active' : '') + '" onclick="stuClassFilter=\'' + escA(cl) + '\'; stuSemFilter=\'ALL\'; ' + renderFn + '()">' + esc(cl) + ' <span class="part-count">' + n + '</span></span>';
+    var inC = stus.filter(function(s) { return (s.studentClass || s.batch) === cl; });
+    var senior = clsHasBoards(cl), oneB = clsBoardShort(stuBoardFilter) ? stuBoardFilter : 'ALL';
+    html += '<span class="part-tab ' + (stuClassFilter === cl && (!senior || oneB === 'ALL') ? 'active' : '') + '" onclick="stuClassFilter=\'' + escA(cl) + '\'; stuSemFilter=\'ALL\'; ' + (senior ? 'stuBoardFilter=\'ALL\'; ' : '') + renderFn + '()">' + esc(romanTxt(cl)) + (senior ? ' (all boards)' : '') + ' <span class="part-count">' + inC.length + '</span></span>';
+    // Class XI / XII: one tab for each board — Class XII (WB) • Class XII (ISC) • Class XII (CBSE)
+    if (senior) CLS_BOARDS.forEach(function(b) {
+      var n = inC.filter(function(s) { return boardGroup(s.board) === b[0]; }).length;
+      html += '<span class="part-tab ' + (stuClassFilter === cl && oneB === b[0] ? 'active' : '') + '" onclick="stuClassFilter=\'' + escA(cl) + '\'; stuBoardFilter=\'' + b[0] + '\'; stuSemFilter=\'ALL\'; ' + renderFn + '()">' + esc(romanTxt(cl) + ' (' + b[1] + ')') + ' <span class="part-count">' + n + '</span></span>';
+    });
   });
   return html;
 }
@@ -8114,12 +8181,12 @@ function jeeRemoveStudent(id) {
 
 // ---------- 📄 student list as PDF (class-wise, board-wise counts + full details) ----------
 function openStudentReportModal() {
-  var clsOpts = '<option value="ALL">All classes</option>' + studentClasses().map(function(c) { return '<option value="' + escA(c) + '"' + (stuClassFilter === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+  var clsOpts = '<option value="ALL">All classes</option>' + clsBoardOptsHtml(studentClasses(), stuClassFilter, stuBoardFilter);
   var bOpts = '<option value="ALL">All boards</option>' + BOARD_GROUPS.map(function(g) { return '<option value="' + g[0] + '"' + (stuBoardFilter === g[0] ? ' selected' : '') + '>' + esc(g[1]) + '</option>'; }).join('');
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><h3 style="margin:0;">📄 Student list (PDF)</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
-    '<div class="grid-2"><div><label class="label">Class</label><select id="rep-cls" class="select">' + clsOpts + '</select></div>' +
-    '<div><label class="label">Board</label><select id="rep-board" class="select">' + bOpts + '</select></div></div>' +
+    '<div class="grid-2"><div><label class="label">Class</label><select id="rep-cls" class="select" onchange="var pb=clsPickedBoard(this); if (pb) document.getElementById(\'rep-board\').value = pb;">' + clsOpts + '</select></div>' +
+    '<div><label class="label">Board</label><select id="rep-board" class="select" onchange="clsBoardSync(document.getElementById(\'rep-cls\'), this.value)">' + bOpts + '</select></div></div>' +
     '<label class="col-pill" style="cursor:pointer; margin:4px 0 12px 0; display:inline-flex;"><input type="checkbox" id="rep-photos" checked> Show the students\' photos</label> ' +
     '<label class="col-pill" style="cursor:pointer; margin:4px 0 12px 0; display:inline-flex;"><input type="checkbox" id="rep-fees"> Show the fees + total amount (otherwise ***)</label>' +
     '<div style="margin:0 0 12px 0;"><label class="label">Fee month (for the paid / due total)</label><input type="month" id="rep-month" class="input" style="max-width:200px; margin:0;" value="' + localDateStr().slice(0, 7) + '"></div>' +
@@ -9078,7 +9145,8 @@ function admBoardRefresh() {
   if (!list.length) list = all;
   var cur = clsEl.value || clsEl.getAttribute('data-cur') || '';
   if (list.indexOf(cur) === -1) cur = list[list.length - 1] || '';
-  clsEl.innerHTML = list.map(function(c) { return '<option value="' + escA(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('');
+  var bShort = { WB: 'WB', ISC: 'ISC', ICSE: 'ISC', CBSE: 'CBSE' }[b] || '';
+  clsEl.innerHTML = list.map(function(c) { return '<option value="' + escA(c) + '"' + (c === cur ? ' selected' : '') + '>' + esc(romanTxt(c) + (bShort && clsHasBoards(c) ? ' (' + bShort + ')' : '')) + '</option>'; }).join('');
   var n = clsNum(clsEl.value);
   document.getElementById('adm-board').value = b === 'WB' ? (n >= 11 ? 'WBCHSE' : 'WBBSE') : (b === 'OTHER' ? other.value.trim() : b);
   admSemRefresh();
@@ -10600,7 +10668,7 @@ function renderAdminAnalyticsContent() {
   var subs = DB.get(K.S);
   var tests = DB.get(K.T);
   var allStus = DB.get(K.U).filter(isActiveStu);
-  var stus = allStus.filter(function(u) { return anaClassFilter === 'ALL' || (u.studentClass || u.batch || 'Class 12') === anaClassFilter; });
+  var stus = allStus.filter(function(u) { return anaClassFilter === 'ALL' || clsKeyHit(anaClassFilter, u.studentClass || u.batch || 'Class 12', boardGroup(u.board)); });
   var rows = stus.map(function(u) { return { u: u, a: studentAnalytics(u, subs) }; });
   var withExams = rows.filter(function(r) { return r.a.count; });
   var classAvg = avgOf(withExams.map(function(r) { return r.a.avg; }));
@@ -10640,9 +10708,7 @@ function renderAdminAnalyticsContent() {
     return '<tr><td>' + esc(x.t.title) + '</td><td>' + x.n + '</td><td style="font-weight:800;">' + pctTxt(x.avg) + '</td><td style="color:#34d399;">' + pctTxt(x.hi) + '</td><td style="color:#fca5a5;">' + pctTxt(x.lo) + '</td></tr>';
   }).join('') || '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">No exam results yet.</td></tr>';
 
-  var classOpts = '<option value="ALL">All classes</option>' + studentClasses().map(function(p) {
-    return '<option value="' + escA(p) + '" ' + (anaClassFilter === p ? 'selected' : '') + '>' + esc(p) + '</option>';
-  }).join('');
+  var classOpts = clsFilterOptsHtml(studentClasses(), anaClassFilter);
   document.getElementById('admin-body-content').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;">' +
       '<h2 style="margin:0;">📊 Performance Analytics</h2>' +
@@ -11682,7 +11748,7 @@ function waSaveSent() { try { sessionStorage.setItem(waQ.key, JSON.stringify({ a
 function waList(priv) {
   return waQ.items.filter(function(it) {
     var c = it.u.studentClass || it.u.batch || '';
-    return isPrivateStu(it.u) === priv && (waQ.cls === 'ALL' || c === waQ.cls) && (waQ.tag === 'ALL' || it.tag === waQ.tag);
+    return isPrivateStu(it.u) === priv && (waQ.cls === 'ALL' || clsKeyHit(waQ.cls, c, boardGroup(it.u.board))) && (waQ.tag === 'ALL' || it.tag === waQ.tag);
   });
 }
 function waMsgOf(it) { return it.msg + (waQ.note.trim() ? '\n\n📌 ' + waQ.note.trim() : '') + waSign(); }
@@ -11707,7 +11773,7 @@ function waRender() {
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><h3 style="margin:0;">📲 ' + esc(q.title) + '</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
     '<p style="margin:0 0 8px 0; font-size:0.78rem; color:var(--text-muted);">Every family gets its <b>own</b> message. Tap <b>▶ Send next</b> → WhatsApp opens with the message written → press <b>Send</b> there → come back → tap again. (WhatsApp does not allow a normal number to send to everyone by itself.)</p>' +
     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">' +
-      '<select class="select" style="margin:0; max-width:170px;" onchange="waQ.cls=this.value; waRender()"><option value="ALL">All classes</option>' + classes.map(function(c) { return '<option value="' + escA(c) + '"' + (q.cls === c ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>' +
+      '<select class="select" style="margin:0; max-width:170px;" onchange="waQ.cls=this.value; waRender()">' + clsFilterOptsHtml(classes, q.cls) + '</select>' +
       tagSel +
       '<select class="select" style="margin:0; max-width:190px;" onchange="waQ.to=this.value; waRender()"><option value="g"' + (q.to === 'g' ? ' selected' : '') + '>To: Guardian (else student)</option><option value="s"' + (q.to === 's' ? ' selected' : '') + '>To: Student</option></select>' +
     '</div>' +
@@ -14060,7 +14126,10 @@ function ebSet(field, val, rerender) {
   if (rerender) renderExamBuilderModalBody();
 }
 
-function ebSetClass(v) {
+function ebSetClass(v, board) {
+  // "Class XII (WB)": the board ticks follow the class box (the chapters stay when only the board changed)
+  if (board) { examBuilderState.tBoard = board; examBuilderState.tSem = 'ALL'; }
+  if (board && v === examBuilderState.targetClass) { renderExamBuilderModalBody(); return; }
   examBuilderState.targetClass = v;
   examBuilderState.chapters = [];
   examBuilderState.subs = {};
@@ -14152,7 +14221,7 @@ function adjustExamDuration(delta) {
 function renderExamBuilderModalBody() {
   var st = examBuilderState;
   var parts = modeFolders(), batches = DB.get(K.BATCHES);
-  var classOpts = parts.map(function(p) { return '<option value="' + escA(p) + '" ' + (st.targetClass === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+  var classOpts = jeeMode ? parts.map(function(p) { return '<option value="' + escA(p) + '" ' + (st.targetClass === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('') : clsBoardOptsHtml(parts, st.targetClass, st.tBoard);
   var batchOpts = '<option value="ALL">All Batches</option>' + batches.map(function(b) { return '<option value="' + escA(b) + '" ' + (st.targetBatchNo === b ? 'selected' : '') + '>' + esc(b) + '</option>'; }).join('');
 
   var inClass = DB.get(K.QB).filter(function(q) { return (q.partition || 'Class 12') === st.targetClass; });
@@ -14315,7 +14384,7 @@ function renderExamBuilderModalBody() {
 
     '<div class="grid-3">' +
       '<div><label class="label">Exam title *</label><input type="text" class="input" value="' + escA(st.title) + '" oninput="examBuilderState.title=this.value"></div>' +
-      '<div><label class="label">① Class *</label><select class="select" onchange="ebSetClass(this.value)">' + classOpts + '</select></div>' +
+      '<div><label class="label">① Class *</label><select class="select" onchange="ebSetClass(this.value, clsPickedBoard(this))">' + classOpts + '</select></div>' +
       '<div><label class="label">Batch</label><select class="select" onchange="examBuilderState.targetBatchNo=this.value; renderExamBuilderModalBody()">' + batchOpts + '</select></div>' +
       (jeeMode
         ? '<div><label class="label">🏫 Exam</label><input type="text" class="input" list="eb-board-list" value="' + escA(st.board || '') + '" placeholder="WBJEE / JEE Main …" oninput="examBuilderState.board=this.value.trim()">' +
@@ -14598,14 +14667,12 @@ function renderAdminTestsContent() {
   // every class of the portal (also those without an exam yet), in the usual order — chosen from one list
   var clsAll = studentClasses().slice();
   tests.forEach(function(t) { var c = t.targetBatch || 'ALL'; if (c !== 'ALL' && clsAll.indexOf(c) === -1) clsAll.push(c); });
-  if (testsCls !== 'ALL' && clsAll.indexOf(testsCls) === -1) testsCls = 'ALL';
+  if (testsCls !== 'ALL' && clsAll.indexOf(clsKeyCls(testsCls)) === -1) testsCls = 'ALL';
+  var tHit = function(k, t) { return k === 'ALL' || clsKeyHit(k, t.targetBatch || 'ALL', t.targetBoard); };
   var clsBar = '<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;"><label class="label" style="margin:0;">🏫 Class</label>' +
-    '<select class="select" style="max-width:220px; margin:0;" onchange="testsCls=this.value; renderAdminTestsContent()">' +
-    ['ALL'].concat(clsAll).map(function(c) {
-      var n = c === 'ALL' ? tests.length : tests.filter(function(t) { return (t.targetBatch || 'ALL') === c; }).length;
-      return '<option value="' + escA(c) + '"' + (testsCls === c ? ' selected' : '') + '>' + (c === 'ALL' ? 'All classes' : esc(c)) + ' (' + n + ')</option>';
-    }).join('') + '</select></div>';
-  if (testsCls !== 'ALL') tests = tests.filter(function(t) { return (t.targetBatch || 'ALL') === testsCls; });
+    '<select class="select" style="max-width:240px; margin:0;" onchange="testsCls=this.value; renderAdminTestsContent()">' +
+    clsFilterOptsHtml(clsAll, testsCls, 'All classes', function(k) { return tests.filter(function(t) { return tHit(k, t); }).length; }) + '</select></div>';
+  if (testsCls !== 'ALL') tests = tests.filter(function(t) { return tHit(testsCls, t); });
   var mcqList = tests.filter(function(t) { return !isPaperExam(t); }), subjList = tests.filter(isPaperExam);
   var newIn = function(list) { var k = 0; list.forEach(function(t) { k += newExamSubs(t.id).length; }); return k ? ' <span class="blink-live" style="background:#dc2626; color:#fff; border-radius:999px; padding:1px 7px; font-size:0.74rem; font-weight:900;">🔴 ' + k + ' new</span>' : ''; };
   var tabsHtml = clsBar + '<div class="view-switch" style="margin-bottom:12px;">' +
@@ -15230,9 +15297,9 @@ var videoClassFilter = 'ALL';
 function renderAdminVideosContent() {
   if (!pyqCache) loadPyq(false);
   var parts = studentClasses();
-  var clsOpts = '<option value="ALL">All classes</option>' + parts.map(function(p) { return '<option value="' + escA(p) + '">' + esc(p) + '</option>'; }).join('');
-  var filtOpts = '<option value="ALL">All classes</option>' + parts.map(function(p) { return '<option value="' + escA(p) + '"' + (videoClassFilter === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
-  var list = videoList().filter(function(v) { return videoClassFilter === 'ALL' || v.cls === videoClassFilter || v.cls === 'ALL'; });
+  var clsOpts = '<option value="ALL">All classes</option>' + clsBoardOptsHtml(parts, '', 'ALL');
+  var filtOpts = clsFilterOptsHtml(parts, videoClassFilter);
+  var list = videoList().filter(function(v) { return videoClassFilter === 'ALL' || v.cls === 'ALL' || clsKeyHit(videoClassFilter, v.cls, v.board); });
   document.getElementById('admin-body-content').innerHTML =
     '<div class="card card-amber">' +
       '<h3 style="margin:0 0 4px 0;">📹 Add a class video</h3>' +
@@ -15250,8 +15317,8 @@ function renderAdminVideosContent() {
       '<div class="grid-2">' +
         '<div><label class="label">Title *</label><input type="text" id="vid-title" class="input" placeholder="e.g. Integration — Class 3 (by parts)"></div>' +
         '<div><label class="label">Chapter / Topic</label><input type="text" id="vid-chapter" class="input" placeholder="e.g. Integration" list="vid-chap-list"></div>' +
-        '<div><label class="label">Class</label><select id="vid-cls" class="select" onchange="var b=document.getElementById(\'vid-board\'); if(b) b.innerHTML=noticeBoardOpts(b.value, this.value);">' + clsOpts + '</select></div>' +
-        '<div><label class="label">Board</label><select id="vid-board" class="select">' + noticeBoardOpts('ALL', 'ALL') + '</select></div>' +
+        '<div><label class="label">Class</label><select id="vid-cls" class="select" onchange="var b=document.getElementById(\'vid-board\'), pb=clsPickedBoard(this); if(b) { b.innerHTML=noticeBoardOpts(pb || b.value, this.value); if (pb) b.value = pb; }">' + clsOpts + '</select></div>' +
+        '<div><label class="label">Board</label><select id="vid-board" class="select" onchange="clsBoardSync(document.getElementById(\'vid-cls\'), this.value)">' + noticeBoardOpts('ALL', 'ALL') + '</select></div>' +
       '</div>' +
       '<datalist id="vid-chap-list">' + videoList().map(function(v) { return v.chapter; }).filter(function(c, i, a) { return c && a.indexOf(c) === i; }).map(function(c) { return '<option value="' + escA(c) + '">'; }).join('') + '</datalist>' +
       '<label class="label">Note for the students (optional)</label><textarea id="vid-desc" class="textarea" rows="2" placeholder="e.g. Watch before Thursday\'s test."></textarea>' +
@@ -15319,7 +15386,7 @@ function pyqCardHtml(p, admin) {
   return '<div class="card" style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">' +
     '<div style="font-size:2rem;">' + k.icon + '</div>' +
     '<div style="flex:1; min-width:160px;"><b>' + esc(p.title) + '</b><br><span style="font-size:0.78rem; color:var(--text-muted);">' +
-      esc(p.cls === 'ALL' ? 'All classes' : p.cls) + (p.year ? ' • ' + esc(p.year) : '') + (p.board ? ' • ' + esc(p.board) : '') + (p.sizeKb ? ' • ' + (p.sizeKb >= 1024 ? (p.sizeKb / 1024).toFixed(1) + ' MB' : p.sizeKb + ' KB') : '') + '</span></div>' +
+      esc(p.cls === 'ALL' ? 'All classes' : p.cls) + (p.year ? ' • ' + esc(p.year) : '') + (p.board ? ' • ' + esc(p.board) : '') + (p.bg && p.bg !== 'ALL' && !p.board ? ' • 🏫 ' + esc(boardLabel(p.bg, p.cls)) : '') + (p.sizeKb ? ' • ' + (p.sizeKb >= 1024 ? (p.sizeKb / 1024).toFixed(1) + ' MB' : p.sizeKb + ' KB') : '') + '</span></div>' +
     '<button type="button" class="btn btn-teal btn-sm" onclick="openPyq(\'' + escA(p.id) + '\')">📖 Open</button>' +
     (admin ? '<button type="button" class="btn btn-red btn-sm" onclick="deletePyq(\'' + escA(p.id) + '\')">🗑️</button>' : '') +
   '</div>';
@@ -15459,7 +15526,7 @@ function renderStudentPapersHtml(kind, uClass) {
   var k = PAPER_KINDS[kind];
   var title = '<div class="page-title">' + k.icon + ' ' + k.title + '</div>';
   if (!pyqCache) { loadPyq(false); return title + '<div class="card"><p style="color:var(--text-muted); margin:0;">Loading…</p></div>'; }
-  var mine = pyqCache.filter(function(p) { return paperKind(p) === kind && (!p.cls || p.cls === 'ALL' || p.cls === uClass); });
+  var mine = pyqCache.filter(function(p) { return paperKind(p) === kind && (!p.cls || p.cls === 'ALL' || p.cls === uClass) && (!p.bg || p.bg === 'ALL' || !currentUser || boardGroup(currentUser.board) === p.bg); });
   return title + (mine.map(function(p) { return pyqCardHtml(p, false); }).join('') || '<div class="card"><p style="color:var(--text-muted); margin:0;">Nothing for your class yet.</p></div>');
 }
 
@@ -15467,17 +15534,17 @@ function renderAdminPapersContent(kind) {
   var k = PAPER_KINDS[kind];
   if (!pyqCache) loadPyq(false);
   var parts = studentClasses();
-  var clsOpts = '<option value="ALL">All classes</option>' + parts.map(function(p) { return '<option value="' + escA(p) + '">' + esc(p) + '</option>'; }).join('');
-  var filtOpts = '<option value="ALL">All</option>' + parts.map(function(p) { return '<option value="' + escA(p) + '" ' + (pyqClassFilter === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+  var clsOpts = '<option value="ALL">All classes</option>' + clsBoardOptsHtml(parts, '', 'ALL');
+  var filtOpts = clsFilterOptsHtml(parts, pyqClassFilter, 'All');
   var y = new Date().getFullYear();
-  var list = (pyqCache || []).filter(function(p) { return paperKind(p) === kind && (pyqClassFilter === 'ALL' || p.cls === pyqClassFilter || p.cls === 'ALL'); });
+  var list = (pyqCache || []).filter(function(p) { return paperKind(p) === kind && (pyqClassFilter === 'ALL' || p.cls === 'ALL' || clsKeyHit(pyqClassFilter, p.cls, p.bg)); });
   document.getElementById('admin-body-content').innerHTML =
     '<div class="card card-amber">' +
       '<h3 style="margin:0 0 4px 0;">' + k.icon + ' Upload a ' + k.noun + '</h3>' +
       '<p style="margin:0 0 12px 0; font-size:0.8rem; color:var(--text-muted);">PDF only, up to ' + (k.maxMb || PYQ_MAX_MB) + ' MB. Students of the chosen class see it under “' + k.title + '” and can open or download it — every page gets ' + (k.header ? 'your logo and institute name on top, plus the ACSM watermark' : 'the ACSM watermark') + '.' + (k.maxMb ? ' For big books, choose a Google Drive in ☁️ Storage (PYQ / Formula / Books) so the database stays light.' : '') + '</p>' +
       '<div class="grid-3">' +
         '<div><label class="label">Title *</label><input type="text" id="pyq-title" class="input" placeholder="' + escA(k.ph) + '"></div>' +
-        '<div><label class="label">Class</label><select id="pyq-cls" class="select">' + clsOpts + '</select></div>' +
+        '<div><label class="label">Class</label><select id="pyq-cls" class="select" onchange="var pb=clsPickedBoard(this), e=document.getElementById(\'pyq-year\') && document.getElementById(\'pyq-board\'); if (pb && pb !== \'ALL\' && e) e.value = boardLabel(pb, this.value);">' + clsOpts + '</select></div>' +
         (k.showYear
           ? '<div><label class="label">Year</label><input type="number" id="pyq-year" class="input" value="' + (y - 1) + '" min="1990" max="' + (y + 1) + '"></div>' +
             '<div><label class="label">Board / Exam</label><input type="text" id="pyq-board" class="input" list="adm-board-list2" placeholder="WBCHSE / CBSE / JEE …"></div>'
@@ -15509,7 +15576,7 @@ async function savePyq(kind) {
     var data = await readAsDataUrl(f);
     if (data.indexOf('data:application/pdf') !== 0) data = 'data:application/pdf;base64,' + data.split(',')[1];
     var yearEl = document.getElementById('pyq-year');
-    var meta = { id: (kind === 'formula' ? 'fs_' : (kind === 'books' ? 'bk_' : 'pyq_')) + Date.now(), kind: kind, title: title, cls: document.getElementById('pyq-cls').value, year: yearEl ? yearEl.value : '', board: document.getElementById('pyq-board').value.trim(), sizeKb: Math.round(f.size / 1024), addedAt: Date.now() };
+    var meta = { id: (kind === 'formula' ? 'fs_' : (kind === 'books' ? 'bk_' : 'pyq_')) + Date.now(), kind: kind, title: title, cls: document.getElementById('pyq-cls').value, bg: clsPickedBoard(document.getElementById('pyq-cls')) || 'ALL', year: yearEl ? yearEl.value : '', board: document.getElementById('pyq-board').value.trim(), sizeKb: Math.round(f.size / 1024), addedAt: Date.now() };
     var drive = DRIVE_ENABLED ? driveById(driveCfg().pyqDrive) : null;
     var inDrive = false;
     if (drive && driveKey()) {
@@ -16323,8 +16390,8 @@ function renderAdminHwContent() {
   if (!hwCache) loadHw(false);
   var k = HW_KINDS[hwAdminKind];
   var parts = studentClasses();
-  var filtOpts = '<option value="ALL">All classes</option>' + parts.map(function(p) { return '<option value="' + escA(p) + '" ' + (hwClassFilter === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('');
-  var list = (hwCache || []).filter(function(t) { return hwKind(t) === hwAdminKind && (hwClassFilter === 'ALL' || t.cls === hwClassFilter || t.cls === 'ALL'); });
+  var filtOpts = clsFilterOptsHtml(parts, hwClassFilter);
+  var list = (hwCache || []).filter(function(t) { return hwKind(t) === hwAdminKind && (hwClassFilter === 'ALL' || t.cls === 'ALL' || clsKeyHit(hwClassFilter, t.cls, t.sem && t.sem !== 'ALL' ? 'WB' : t.board)); });
   var cards = list.map(function(t) {
     var n = hwStudentsOf(t).length;
     var cs = hwCheckState(t.id), known = !!(hwSubsLive && hwFbLive);
@@ -16373,8 +16440,9 @@ function openHwTaskModal(id) {
   var t = id ? (hwCache || []).find(function(x) { return x.id === id; }) : null;
   var kind = t ? hwKind(t) : hwAdminKind, k = HW_KINDS[kind];
   var parts = studentClasses(), batches = DB.get(K.BATCHES);
-  var cls = t ? t.cls : (hwClassFilter !== 'ALL' ? hwClassFilter : (parts[0] || 'Class 12'));
-  var clsOpts = '<option value="ALL"' + (cls === 'ALL' ? ' selected' : '') + '>All classes</option>' + parts.map(function(p) { return '<option value="' + escA(p) + '"' + (cls === p ? ' selected' : '') + '>' + esc(p) + '</option>'; }).join('');
+  var cls = t ? t.cls : (hwClassFilter !== 'ALL' ? clsKeyCls(hwClassFilter) : (parts[0] || 'Class 12'));
+  var bd0 = t ? (t.board || 'ALL') : clsKeyBoard(hwClassFilter);
+  var clsOpts = '<option value="ALL"' + (cls === 'ALL' ? ' selected' : '') + '>All classes</option>' + clsBoardOptsHtml(parts, cls, bd0);
   var bOpts = '<option value="ALL">All batches</option>' + batches.map(function(b) { return '<option value="' + escA(b) + '"' + (t && t.batchNo === b ? ' selected' : '') + '>' + esc(b) + '</option>'; }).join('');
   var due = t && t.dueAtMs ? t.dueAtMs : Math.ceil((Date.now() + 2 * 86400000) / 3600000) * 3600000;
   document.getElementById('row-editor-body').innerHTML =
@@ -16385,10 +16453,10 @@ function openHwTaskModal(id) {
       '<div><label class="label">⏰ Submission closes at (date &amp; time)</label><input type="datetime-local" id="hw-due" class="input" value="' + escA(toLocalInput(due)) + '"></div>' +
       '<label class="col-pill" style="cursor:pointer; display:flex; grid-column:1 / -1; margin:0 0 10px 0;"><input type="checkbox" id="hw-late"' + (t && t.lateOk !== false ? ' checked' : '') + '> <span>Accept late work after closing (marked “late”). Untick = the upload button closes at the closing time.</span></label>' +
       // 🎯 class + board + semester in ONE choice (e.g. "Class XII • WBCHSE • Semester IV"); the boxes below follow it
-      '<div style="grid-column:1 / -1;"><label class="label">🎯 Give it to (class • board • semester)</label><select id="hw-target" class="select" onchange="hwPickTarget(this.value)" style="border:2px solid #f59e0b;">' + hwTargetOpts({ cls: cls, board: t ? t.board : 'ALL', sem: t ? t.sem : 'ALL' }, t ? t.batchNo : 'ALL') + '</select></div>' +
-      '<div><label class="label">Class</label><select id="hw-cls" class="select" onchange="hwOnlyRedraw()">' + clsOpts + '</select></div>' +
+      '<div style="grid-column:1 / -1;"><label class="label">🎯 Give it to (class • board • semester)</label><select id="hw-target" class="select" onchange="hwPickTarget(this.value)" style="border:2px solid #f59e0b;">' + hwTargetOpts({ cls: cls, board: bd0, sem: t ? t.sem : 'ALL' }, t ? t.batchNo : 'ALL') + '</select></div>' +
+      '<div><label class="label">Class</label><select id="hw-cls" class="select" onchange="hwClsPicked()">' + clsOpts + '</select></div>' +
       '<div><label class="label">Batch</label><select id="hw-batch" class="select" onchange="hwOnlyRedraw()">' + bOpts + '</select></div>' +
-      '<div><label class="label">🏫 Board</label><select id="hw-board" class="select" onchange="hwOnlyRedraw()">' + hwBoardOpts(t ? t.board : 'ALL', cls, t ? t.batchNo : 'ALL') + '</select></div>' +
+      '<div><label class="label">🏫 Board</label><select id="hw-board" class="select" onchange="hwOnlyRedraw()">' + hwBoardOpts(bd0, cls, t ? t.batchNo : 'ALL') + '</select></div>' +
       '<div id="hw-sem-wrap"><label class="label">📘 Semester (West Bengal board)</label><select id="hw-sem" class="select" onchange="hwOnlyRedraw()" data-cur="' + escA(t && t.sem ? t.sem : 'ALL') + '"></select></div>' +
       '<div id="hw-goes" style="grid-column:1 / -1; margin:-4px 0 10px; padding:8px 12px; border-radius:10px; background:rgba(22,163,74,0.12); border:1px solid #16a34a; color:#bbf7d0; font-size:0.9rem;"></div>' +
       (k.marks ? '<div><label class="label">Full marks</label><input type="number" id="hw-max" class="input" min="1" value="' + (t ? t.maxMarks : 20) + '"></div>' : '') +
@@ -16420,11 +16488,17 @@ function hwPickTarget(val) {
   if (s) s.setAttribute('data-cur', p[2]);
   hwOnlyRedraw();
 }
+// "Class XII (WB)" chosen in the Class box → the Board box says West Bengal
+function hwClsPicked() {
+  var c = document.getElementById('hw-cls'), b = document.getElementById('hw-board'), pb = clsPickedBoard(c);
+  if (b && pb) { b.innerHTML = hwBoardOpts(pb, c.value, (document.getElementById('hw-batch') || {}).value || 'ALL'); b.value = pb; }
+  hwOnlyRedraw();
+}
 function hwOnlyRedraw() {
   // the student counts next to each board follow the chosen class / batch
   var cls = (document.getElementById('hw-cls') || {}).value || 'ALL', bat = (document.getElementById('hw-batch') || {}).value || 'ALL';
   var bs = document.getElementById('hw-board');
-  if (bs) bs.innerHTML = hwBoardOpts(bs.value, cls, bat);
+  if (bs) { bs.innerHTML = hwBoardOpts(bs.value, cls, bat); clsBoardSync(document.getElementById('hw-cls'), bs.value); }
   // 📘 the semester box: shown only for a West Bengal class with semesters (Class 11: Sem I / II, Class 12: Sem III / IV)
   var ss = document.getElementById('hw-sem'), sw = document.getElementById('hw-sem-wrap');
   if (ss && sw) {

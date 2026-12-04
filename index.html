@@ -3785,7 +3785,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261204155318';
+var APP_BUILD = '20261204155811';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -4546,6 +4546,7 @@ function renderAdminDashContent() {
 
   var box = document.getElementById('admin-body-content');
   box.innerHTML =
+    '<div id="picnic-dash">' + picnicDashHtml() + '</div>' +   // 🎉 picnic vote results (for a few days only)
     renderBackupReminderHtml() +
     hwCheckBannerHtml() +              // 📒 copies waiting to be checked (new • corrected)
     '<div class="grid-4" style="margin-bottom:20px;">' +
@@ -10215,8 +10216,35 @@ function picnicSetOpen(on) {
   try { FBAPI.saveSetting('config', { picnicOpen: !!on }); } catch (e) { window.onCloudError(e, 'config'); }
   showToast(on ? '▶ Voting is open again.' : '⏹ Voting stopped. Students see "Voting is closed".', 'success');
   renderPicnicAdmin();
+  updatePicnicBadge();
+}
+// 📊 the card on top of the teacher's Dashboard: live counts, who voted (updates by itself as votes arrive)
+function picnicDashHtml() {
+  if (cloud.role !== 'admin') return '';
+  var by = picnicLatest(), open = picnicOpen();
+  var total = Object.keys(by).length, studs = DB.get(K.U).filter(isActiveStu).length;
+  var cols = PICNIC.opts.map(function(o) {
+    var names = Object.keys(by).map(function(id) { return by[id]; }).filter(function(v) { return v.k === o.k; })
+      .sort(function(a, b) { return (b.at || 0) - (a.at || 0); });
+    var pc = total ? Math.round(names.length * 100 / total) : 0;
+    return '<div style="flex:1; min-width:200px;">' +
+      '<div style="font-weight:800;">📅 ' + o.label + ' <span style="font-size:0.78rem; color:var(--text-muted);">(' + o.day + ')</span></div>' +
+      '<div style="font-size:1.7rem; font-weight:900; color:#34d399; line-height:1.2;">' + names.length + ' <span style="font-size:0.85rem; color:var(--text-muted);">vote' + (names.length === 1 ? '' : 's') + ' • ' + pc + '%</span></div>' +
+      '<div style="height:8px; border-radius:6px; background:rgba(148,163,184,0.2); overflow:hidden; margin:4px 0 6px 0;"><div style="height:100%; width:' + pc + '%; background:#34d399;"></div></div>' +
+      '<div style="font-size:0.8rem; color:#cbd5e1; line-height:1.5;">' + (names.length ? names.slice(0, 6).map(function(v) { return esc(v.name || v.studentId); }).join(', ') + (names.length > 6 ? ' +' + (names.length - 6) + ' more' : '') : '<span style="color:var(--text-muted);">No votes yet</span>') + '</div>' +
+    '</div>';
+  }).join('');
+  return '<div class="card picnic-card" style="cursor:pointer;" onclick="openPicnicAdmin()">' +
+    '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">' +
+      '<div style="font-weight:900; font-size:1.1rem;">🎉 Picnic Vote <span style="font-size:0.8rem; font-weight:700; color:' + (open ? '#34d399' : '#f87171') + ';">• ' + (open ? 'OPEN' : 'CLOSED') + '</span> <span style="font-size:0.85rem; font-weight:700; color:#fde68a;">' + total + ' of ' + studs + ' students voted</span></div>' +
+      '<button type="button" class="btn btn-red btn-sm" onclick="event.stopPropagation(); openPicnicAdmin()">📋 All names • 🔔 Notify • ⏹ Stop</button>' +
+    '</div>' +
+    '<div style="display:flex; gap:16px; flex-wrap:wrap;">' + cols + '</div>' +
+  '</div>';
 }
 function updatePicnicBadge() {
+  var d = document.getElementById('picnic-dash');
+  if (d && cloud.role === 'admin') d.innerHTML = picnicDashHtml();
   var b = document.getElementById('nav-picnic-badge');
   if (!b) return;
   var n = Object.keys(picnicLatest()).length;

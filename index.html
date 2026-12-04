@@ -1233,7 +1233,16 @@
 </head>
 <body>
 <div id="cloud-overlay" style="position:fixed;inset:0;z-index:99999;background:#0b1220;color:#e2e8f0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:system-ui,sans-serif;line-height:1.6">
-  <div id="cloud-overlay-msg" style="max-width:420px">Connecting to cloud database…</div>
+  <style>
+    @keyframes ovSpin { to { transform: rotate(360deg); } }
+    @keyframes ovBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+    .ov-wait { display:flex; flex-direction:column; align-items:center; gap:10px; }
+    .ov-book { font-size:2.6rem; animation: ovBob 1.4s ease-in-out infinite; }
+    .ov-spin { width:34px; height:34px; border-radius:50%; border:4px solid rgba(148,163,184,0.25); border-top-color:#38bdf8; animation: ovSpin 0.9s linear infinite; }
+    .ov-t { font-weight:800; font-size:1.15rem; }
+    .ov-s { font-size:0.85rem; color:#94a3b8; }
+  </style>
+  <div id="cloud-overlay-msg" style="max-width:420px"><div class="ov-wait"><div class="ov-book">📚</div><div class="ov-t">Opening ACSM Portal…</div><div class="ov-spin"></div><div class="ov-s">Please wait a moment</div></div></div>
 </div>
 
 <!-- Toast Notification Container -->
@@ -2141,6 +2150,10 @@ function thankAfterExam(paper, sub) {
     : 'Your exam is submitted.' + (sub && sub.maxScore ? '<br>Score: <b>' + sub.score + ' / ' + sub.maxScore + '</b>' : ''), '#16a34a', '#0d9488', 3500);
 }
 
+// a friendly "please wait" screen (book + spinner): no technical words for the students
+function ovWait(title, sub) {
+  return '<div class="ov-wait"><div class="ov-book">📚</div><div class="ov-t">' + title + '</div><div class="ov-spin"></div><div class="ov-s">' + (sub || 'Please wait a moment') + '</div></div>';
+}
 function cloudOverlay(show, html) {
   var o = document.getElementById('cloud-overlay');
   if (!o) return;
@@ -2743,7 +2756,7 @@ window.onCloudAuth = function(info) {
     cloud.readyTimer = setTimeout(function() { window.onCloudReady(); }, 0);
     return;
   }
-  cloudOverlay(true, 'Loading your data…');
+  cloudOverlay(true, ovWait('Getting your portal ready…'));
   cloud.readyTimer = setTimeout(function() { window.onCloudReady(); }, 5000);
 };
 
@@ -2752,7 +2765,7 @@ function bootCloud() {
     FBAPI.boot();
     checkResetLink();
   } catch (e) {
-    cloudOverlay(true, 'Could not start the cloud connection.<br><br><button type="button" class="btn btn-red" onclick="location.reload()">Retry</button>');
+    cloudOverlay(true, '<div style="font-size:2.2rem;">📶</div><b>The portal could not open.</b><br>Please check your internet and try again.<br><br><button type="button" class="btn btn-red" onclick="location.reload()">Retry</button>');
   }
 }
 // ⚡ open directly (teacher's setting, ON unless the teacher turns it off): no full-screen "Connecting…" for
@@ -2784,12 +2797,12 @@ setTimeout(function() {
   var o = document.getElementById('cloud-overlay');
   if (!o || (o.style.display === 'none' && !quickBooted)) return;   // a quick-opened student page still waiting also gets the help
   var btns = '<br><br><button type="button" class="btn btn-red" onclick="location.reload()">🔄 Try again</button> <button type="button" class="btn btn-slate" onclick="cloudRepair()">🧹 Repair and open</button>';
-  cloudOverlay(true, (window.FBAPI ? 'The portal is taking too long to connect. Close the other tabs of this portal and try again.' : 'Could not load the cloud services (Firebase). Please check your internet connection.') + btns +
-    '<div style="font-size:0.78rem; opacity:0.75; margin-top:10px;">🧹 Repair clears only the copy saved in this browser. Your data stays safe in the cloud and you stay logged in.</div>');
+  cloudOverlay(true, '<div style="font-size:2.2rem;">🐢</div>' + (window.FBAPI ? '<b>The portal is taking longer than usual.</b><br>If the portal is open in another tab, close that tab, then press Try again.' : '<b>The internet seems slow or off.</b><br>Please check your internet (Wi-Fi / mobile data), then press Try again.') + btns +
+    '<div style="font-size:0.78rem; opacity:0.75; margin-top:10px;">🧹 Still not opening? Press Repair. Nothing is lost: your marks, homework and login stay safe.</div>');
 }, 15000);
 // clears the browser's saved copy of the data (not the login), then opens again
 async function cloudRepair() {
-  cloudOverlay(true, 'Repairing…');
+  cloudOverlay(true, ovWait('Fixing it…', 'This takes a few seconds'));
   try { sessionStorage.removeItem('acsm_memcache'); localStorage.removeItem('acsm_stu_ok'); localStorage.removeItem('acsm_admin_ok'); } catch (e) {}
   try {
     var dbs = indexedDB.databases ? await indexedDB.databases() : [];
@@ -3838,7 +3851,7 @@ function showUpdateBanner(v) {
 async function applyAppUpdate(v) {
   var b = document.getElementById('update-banner');
   if (b) b.innerHTML = '<div style="flex:1; text-align:center; font-weight:800;">⏳ Updating…</div>';
-  else { try { cloudOverlay(true, '🔄 Getting the newest version…'); } catch (e) {} }
+  else { try { cloudOverlay(true, ovWait('Updating the portal…', 'A new version is ready, just a second')); } catch (e) {} }
   try { var regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(function(r) { return r.update().catch(function() {}); })); } catch (e) {}
   try { var keys = await caches.keys(); await Promise.all(keys.map(function(k) { return caches.delete(k); })); } catch (e) {}
   try { sessionStorage.setItem('acsm_just_updated', '1'); } catch (e) {}
@@ -18460,7 +18473,7 @@ async function launchActiveExam() {
   renderCurrentExamQuestion();
 }
 
-// ⚙️ teacher setting: students open the portal directly (no "Connecting to cloud database…" screen)
+// ⚙️ teacher setting: students open the portal directly (no "Opening ACSM Portal…" waiting screen)
 // ⚙️ the Settings folder in the teacher's menu: open / close (remembered on this device)
 function toggleSettingsMenu(force) {
   var sub = document.getElementById('set-sub'), btn = document.getElementById('set-toggle');
@@ -18483,7 +18496,7 @@ function openQuickOpenSetting() {
   var on = cloud.quickOpen !== false;
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><h3 style="margin:0;">⚙️ Quick open setting <span style="font-size:0.7rem; color:var(--text-muted);">(teacher only)</span></h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
-    '<p style="font-size:0.86rem; color:#cbd5e1; margin:0 0 12px 0;">When this is <b>ON</b>, students do not see the “Connecting to cloud database…” screen. The portal opens at once and the data fills in by itself in a second or two. Your own (teacher) screen does not change.</p>' +
+    '<p style="font-size:0.86rem; color:#cbd5e1; margin:0 0 12px 0;">When this is <b>ON</b>, students do not see the “Opening ACSM Portal…” waiting screen. The portal opens at once and the data fills in by itself in a second or two. Your own (teacher) screen does not change.</p>' +
     '<div style="font-size:1rem; margin-bottom:14px;">Now: <b style="color:' + (on ? '#34d399' : '#f87171') + ';">' + (on ? 'ON — opens directly' : 'OFF — shows the Connecting screen') + '</b></div>' +
     '<div style="display:flex; gap:8px;">' +
       '<button type="button" class="btn btn-green" onclick="saveQuickOpen(true)">✅ Turn ON</button>' +

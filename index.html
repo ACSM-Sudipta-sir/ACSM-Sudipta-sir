@@ -12,6 +12,19 @@
   <script>
     // ⚡ phones and tablets (touch screens) get the LITE look: no endless glowing / blur effects, quick taps
     try { if (window.matchMedia && (matchMedia('(hover: none)').matches || matchMedia('(pointer: coarse)').matches || (navigator.deviceMemory && navigator.deviceMemory <= 4))) document.documentElement.classList.add('lite'); } catch (e) {}
+    // 🗂️ is this portal already open in another tab / window (e.g. the installed app AND Chrome)? Asked first thing,
+    // so the answer is there before the database starts (two windows cannot share the saved copy of the data).
+    try {
+      if (window.BroadcastChannel) {
+        var acsmBC = new BroadcastChannel('acsm-portal-tabs');
+        acsmBC.onmessage = function(e) {
+          if (e.data === 'hello') acsmBC.postMessage('here');
+          else if (e.data === 'here') { window.__otherTab = true; if (window.__onOtherTab) window.__onOtherTab(); }
+        };
+        acsmBC.postMessage('hello');
+        window.__acsmBC = acsmBC;
+      }
+    } catch (e) {}
   </script>
   <!-- KaTeX for Mathematical Equations -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" crossorigin="anonymous">
@@ -2772,7 +2785,7 @@ window.onCloudAuth = function(info) {
     return;
   }
   cloudOverlay(true, ovWait('Getting your portal ready…'));
-  cloud.readyTimer = setTimeout(function() { window.onCloudReady(); }, 5000);
+  cloud.readyTimer = setTimeout(function() { window.onCloudReady(); }, 3000);   // ⚡ at most 3 s (the saved copy normally answers in well under a second)
 };
 
 function bootCloud() {
@@ -3785,7 +3798,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261204155811';
+var APP_BUILD = '20261204162516';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -16073,24 +16086,28 @@ function hwSlowHelpHtml() {
     '<button type="button" class="btn btn-slate" onclick="cloudRepair()">🧹 Repair this browser</button></div></div>';
 }
 // 🗂️ the portal open in two tabs of the same browser makes the saved copy wait — say it at once
-(function() {
-  if (!window.BroadcastChannel) return;
-  try {
-    var bc = new BroadcastChannel('acsm-portal-tabs');
-    bc.onmessage = function(e) {
-      if (e.data === 'hello') bc.postMessage('here');
-      else if (e.data === 'here' && !window.__otherTabWarned) {
-        window.__otherTabWarned = true;
-        setTimeout(function() { if (typeof showToast === 'function') showToast('⚠️ This portal is open in ANOTHER tab / window too. Close the other one — two open tabs make the portal slow or stuck on "Loading…".', 'error'); }, 2500);
-      }
-    };
-    bc.postMessage('hello');
-  } catch (e) {}
-})();
+// (the channel itself is opened at the very top of the page, so the answer is known before the database starts:
+// a second window then works straight from the server instead of waiting for the first window's saved copy)
+window.__onOtherTab = function() {
+  if (window.__otherTabWarned) return;
+  window.__otherTabWarned = true;
+  setTimeout(function() { if (typeof showToast === 'function') showToast('⚠️ This portal is open in ANOTHER tab / window too. It still works here, but please close one of them — one open window is faster.', 'error'); }, 2500);
+};
+if (window.__otherTab) window.__onOtherTab();
+// the server's homework list arrived after the saved one was shown: swap it in (and redraw only if it changed)
+function hwFreshTasks(list) {
+  if (cloud.role !== 'admin' || !Array.isArray(list)) return;
+  var fresh = list.slice().sort(function(a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  if (hwCache && JSON.stringify(fresh) === JSON.stringify(hwCache)) return;
+  hwCache = fresh;
+  // only the list page is drawn again (an open copy / marks being typed are never disturbed)
+  if (currentAdminTab === 'hw' && !hwDetail && document.getElementById('row-editor-modal').classList.contains('hidden')) renderAdminHwContent();
+}
 function loadHw(force) {
   if (hwLoading || (hwCache && !force)) return;
   hwLoading = true; hwLoadSlow = false;
-  var jobs = [FBAPI.hwTasks()];
+  // ⚡ the teacher: the list saved on this computer shows at once; the server's list replaces it a moment later
+  var jobs = [FBAPI.hwTasks(cloud.role === 'admin' ? hwFreshTasks : null)];
   if (cloud.role === 'student' && currentUser) jobs.push(FBAPI.hwMine(currentUser.id));
   // never an endless "Loading…" (a browser whose saved copy is stuck — e.g. the portal open in two tabs)
   withTimeout(Promise.all(jobs), 25000).then(function(r) {
@@ -18133,11 +18150,11 @@ function hwPickFile(taskId, change) {
     return;
   }
   var drive = driveForClass(currentUser.studentClass || currentUser.batch || '');
-  // one PDF up to 40 MB (above 25 MB it is made smaller on the phone first — the Drive script takes up to 35 MB)
+  // one PDF up to 30 MB (above 25 MB it is made smaller on the phone first — the Drive script takes up to 35 MB)
   openPdfPicker(t.title, HW_MAX_MB, function(data, name) { return hwUploadData(t, data, name); });
   pdfPick.dest = drive ? "your teacher's Google Drive" : 'the portal';
 }
-var HW_MAX_MB = 40;      // a student may choose a PDF up to 40 MB (above 25 MB the phone makes it smaller first)
+var HW_MAX_MB = 30;      // a student may choose a PDF up to 30 MB (above 25 MB the phone makes it smaller first)
 // the student's work (one PDF data URL) → the teacher's Google Drive of the class, or the database
 async function hwUploadData(t, data, name) {
   var cls = currentUser.studentClass || currentUser.batch || '';
@@ -19173,7 +19190,7 @@ function renderSubmissionResultScreen(sub) {
 // ---------------- STUDENT: upload the written answer sheet (subjective exams) ----------------
 // Subjective exam = the student writes in the notebook and uploads ONE PDF afterwards
 function isPaperExam(t) { return !!(t && t.examFormatMode === 'Subjective'); }
-var SHEET_MAX_MB = 40;
+var SHEET_MAX_MB = 30;     // the written answer sheet: one PDF up to 30 MB
 // the teacher's Drive script takes about 35 MB, and Google takes ~50 MB in one go (a PDF grows by a third on the way):
 // a PDF bigger than this is made smaller on the phone before it is sent
 var UPLOAD_SAFE_MB = 25;
@@ -20086,7 +20103,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentSingleTabManager, memoryLocalCache,
-  doc, getDoc, getDocFromCache, getDocs, setDoc, deleteDoc, collection, query, where, onSnapshot, writeBatch
+  doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, setDoc, deleteDoc, collection, query, where, onSnapshot, writeBatch
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -20123,6 +20140,9 @@ import("https://www.gstatic.com/firebasejs/13.1.0/firebase-analytics.js").then(f
 const MEM_KEY = "acsm_memcache";
 let memMode = false;
 try { memMode = sessionStorage.getItem(MEM_KEY) === "1"; } catch (e) {}
+// 🗂️ another window of the portal already holds the saved copy: this one works straight from the server
+// (no waiting for the other window, no reload)
+if (window.__otherTab) memMode = true;
 function goMemory() {
   if (memMode) return false;
   try { sessionStorage.setItem(MEM_KEY, "1"); } catch (e) { return false; }
@@ -21072,11 +21092,20 @@ window.FBAPI = {
   //   hw/<id>            the task (teacher)          hwfiles/<id>       its question PDF (teacher, optional)
   //   hwsubs/<id>_<num>  the student's upload info   hwsubfiles/<..>    the student's PDF (read by the teacher only)
   //   hwfeedback/<id>_<num>  the teacher's marks / remark / mistakes / hints (the student reads their own)
-  hwTasks: async function () {
-    const snap = await getDocs(collection(db, "hw"));
-    const out = [];
-    snap.forEach(function (d) { out.push(d.data()); });
-    return out;
+  // ⚡ onFresh given: the copy saved on this device comes back at once (no waiting for the server), and the
+  // server's list is handed to onFresh a moment later. Without onFresh (or nothing saved yet): the server's list.
+  hwTasks: async function (onFresh) {
+    const list = function (snap) { const out = []; snap.forEach(function (d) { out.push(d.data()); }); return out; };
+    const server = getDocs(collection(db, "hw")).then(list);
+    if (onFresh && !memMode) {
+      let saved = null;
+      try { const c = await limit(getDocsFromCache(collection(db, "hw")), 1500); if (!c.empty) saved = list(c); } catch (e) {}
+      if (saved) {
+        server.then(onFresh).catch(function () {});
+        return saved;
+      }
+    }
+    return await server;
   },
   hwTaskSave: function (task) { return setDoc(doc(db, "hw", docId(task.id)), JSON.parse(JSON.stringify(task))); },
   hwTaskDelete: async function (id) {

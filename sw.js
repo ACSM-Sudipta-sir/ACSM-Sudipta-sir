@@ -53,7 +53,7 @@ self.addEventListener('push', function (e) {
   try { j = e.data ? e.data.json() : {}; } catch (err) { j = { data: { body: e.data ? e.data.text() : '' } }; }
   const d = j.data || {}, n = j.notification || {};
   const title = d.title || n.title || 'ACSM- Sudipta Sir';
-  e.waitUntil(self.registration.showNotification(title, {
+  const opts = {
     body: d.body || n.body || '',
     icon: 'icons/icon-192.png?v=3',
     badge: 'icons/favicon-64.png?v=3',
@@ -61,14 +61,27 @@ self.addEventListener('push', function (e) {
     renotify: true,
     vibrate: [200, 100, 200],
     data: { tab: d.tab || '' }
-  }));
+  };
+  // 🎉 picnic vote (for a few days only): two vote buttons right in the notification
+  if (/^picnic/.test(d.tag || '')) {
+    opts.actions = [{ action: 'pv_d19', title: '📅 19 Dec' }, { action: 'pv_j03', title: '📅 3 Jan' }];
+    opts.requireInteraction = true;
+  }
+  e.waitUntil(self.registration.showNotification(title, opts));
 });
 
 // 🔔 tapping a notification: the open app comes to the front (or the app opens)
+// a picnic vote button: the app opens and saves that vote by itself
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
+  const vote = /^pv_([a-z0-9]+)$/.exec(e.action || '');
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
-    for (const c of list) { if ('focus' in c) return c.focus(); }
-    return self.clients.openWindow('./');
+    for (const c of list) {
+      if ('focus' in c) {
+        if (vote) c.postMessage({ picnicVote: vote[1] });
+        return c.focus();
+      }
+    }
+    return self.clients.openWindow(vote ? './?pv=' + vote[1] : './');
   }));
 });

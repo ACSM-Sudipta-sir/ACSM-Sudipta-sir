@@ -586,6 +586,15 @@
     .stu-hero .hero-sub { font-size: 0.8rem; color: #e9d5ff; }
     .stu-hero .hero-cls { display: inline-block; margin-top: 4px; padding: 2px 10px; border-radius: 999px; background: rgba(255,255,255,0.18); font-weight: 800; font-size: 0.78rem; letter-spacing: .5px; }
     .stu-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+    /* 🎉 picnic vote: BREAKING NEWS card and pop-up (for a few days only) */
+    .picnic-card { border: 2px solid #dc2626; background: linear-gradient(160deg, rgba(220,38,38,0.18), rgba(30,41,59,0.9)); }
+    .picnic-ticker { display: flex; align-items: center; overflow: hidden; border-radius: 8px; background: #0f172a; border: 1px solid rgba(220,38,38,0.6); white-space: nowrap; }
+    .picnic-tag { flex: none; background: #dc2626; color: #fff; font-weight: 900; font-size: 0.78rem; padding: 5px 10px; animation: liveBlink 1s infinite; z-index: 1; }
+    .picnic-run { display: inline-block; padding-left: 100%; color: #fde68a; font-weight: 800; font-size: 0.86rem; animation: picRun 11s linear infinite; }
+    @keyframes picRun { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+    #picnic-pop { position: fixed; inset: 0; z-index: 9000; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(2,6,23,0.82); }
+    .picnic-pop-in { width: 100%; max-width: 380px; text-align: center; padding: 14px; border-radius: 18px; border: 2px solid #dc2626; background: linear-gradient(170deg, #1e293b, #0f172a); color: #e2e8f0; box-shadow: 0 20px 50px rgba(0,0,0,0.6); animation: hpPop .35s ease-out; }
+    @media (prefers-reduced-motion: reduce) { .picnic-run { animation: none; padding-left: 0; } .picnic-tag { animation: none; } }
     .stu-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px 4px 10px; min-height: 86px; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; background: linear-gradient(160deg, var(--t1), var(--t2)); color: #fff; font: inherit; font-size: 0.7rem; font-weight: 800; line-height: 1.15; text-align: center; cursor: pointer; box-shadow: 0 6px 14px rgba(0,0,0,0.35); }
     .stu-tile .ti { font-size: 1.6rem; line-height: 1; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.3)); }
     .stu-tile:hover { transform: translateY(-4px) scale(1.05); box-shadow: 0 14px 26px rgba(0,0,0,0.5); }
@@ -1405,6 +1414,7 @@
       <div id="fee-corner" class="fee-corner" onclick="toggleFeeLock()" title="Tap to show / hide"></div>
       <nav class="side-nav">
         <button type="button" onclick="switchAdminTab('home')" id="tab-btn-home" class="btn btn-slate">🏠 Home</button>
+        <button type="button" onclick="openPicnicAdmin()" id="tab-btn-picnic" class="btn btn-red">🎉 Picnic Vote <span id="nav-picnic-badge" class="nav-badge hidden" style="position:static; margin-left:auto;">0</span></button>
         <button type="button" onclick="switchAdminTab('dash')" id="tab-btn-dash" class="btn btn-slate">📊 Dashboard</button>
         <button type="button" onclick="switchAdminTab('notices')" id="tab-btn-notices" class="btn btn-slate">📢 Notice Board</button>
         <button type="button" onclick="switchAdminTab('students')" id="tab-btn-students" class="btn btn-slate">🎓 Admission</button>
@@ -1625,6 +1635,7 @@ function examSubmitTap(el) {
 }
 
 function closeModal() {
+  picnicAdminOpen = false;
   if (typeof stopAdmCam === 'function') stopAdmCam();
   if (typeof vpStop === 'function') vpStop();
   var m = document.getElementById('row-editor-modal');
@@ -2228,6 +2239,7 @@ function clearPrivateCache() {
   if (logo !== undefined) Store.mem[LOGO_KEY] = logo;
   cloud.cfgLoaded = false;
   chatMsgs = null; chatSel = '';
+  picnicVotes = []; picnicPopShown = false; picnicPopClose();
   classStatsCache = {}; classStatsAt = 0; classStatsLast = {};
   deviceAll = null; feeUnlocked = false;
   stuLastHtml = ''; stuLastTab = '';
@@ -2603,6 +2615,9 @@ window.onCloudSetting = function(id, data, pending) {
     cloud.missCfg = d.missRule || null;     // 🔒 miss lock + 🏅 grade / redo rule
     cloud.wishCfg = d.wishes || null;       // 🎉 special-day wishes
     cloud.pushCfg = d.push || null;         // 🔔 notifications while the app is closed
+    var picWas = cloud.picnicOpen;
+    cloud.picnicOpen = d.picnicOpen !== false;   // 🎉 picnic vote open (default) / stopped by the teacher
+    if (cloud.role === 'student' && picWas !== undefined && picWas !== cloud.picnicOpen && studentTab === 'home') setTimeout(function() { renderStudentDashContent(true); }, 200);
     // ⏰ the teacher saved / changed a homework (e.g. a new closing time): read the homework list again now
     if (d.hwVer && cloud.hwVer && d.hwVer !== cloud.hwVer && !pending) setTimeout(function() { loadHw(true); }, 300);
     cloud.hwVer = d.hwVer || cloud.hwVer || 1;
@@ -3770,7 +3785,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261201235826';
+var APP_BUILD = '20261204155318';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7492,6 +7507,7 @@ function renderStudentDashContent(live) {
         '</div>' +
         '<button type="button" onclick="logoutNow()" class="btn btn-sm" style="background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.35);">⎋ Logout</button>' +
       '</div></div>' +
+      picnicBannerHtml() +
       stuHomeTodoHtml(u, allTests);
   }
 
@@ -10030,9 +10046,193 @@ async function testStuAi() {
   }
 }
 
+// ================= 🎉 PICNIC VOTE (BREAKING NEWS) — for a few days only =================
+// Each student picks one of two dates. The vote is kept as a small hidden chat record (replyTo 'poll:picnic1:<choice>'):
+// students may already write chats, so no new database rules are needed. Hidden from both chat screens.
+// The newest vote of a student counts (they may change it while voting is open).
+// The teacher stops / opens voting from 🎉 Picnic Vote (settings/config → picnicOpen).
+// ⛔ TO REMOVE LATER: this block, picnicBannerHtml() in the student home, the 🎉 button in the teacher menu,
+// the picnic lines in sw.js and in onChatData / the config reader.
+var PICNIC = {
+  id: 'picnic1',
+  title: '🎉 PICNIC!',
+  opts: [
+    { k: 'd19', short: '19 Dec', label: '19 December 2026', day: 'Saturday' },
+    { k: 'j03', short: '3 Jan', label: '3 January 2027', day: 'Sunday' }
+  ]
+};
+var picnicVotes = [];          // the vote records (hidden chat records)
+var picnicPopShown = false;
+var picnicAdminOpen = false;
+function picnicOpen() { return cloud.picnicOpen !== false; }
+function isPollMsg(m) { return !!(m && typeof m.replyTo === 'string' && m.replyTo.indexOf('poll:') === 0); }
+function picnicOpt(k) { return PICNIC.opts.find(function(o) { return o.k === k; }) || null; }
+// the newest vote of every student: { studentId: record }
+function picnicLatest() {
+  var by = {};
+  picnicVotes.forEach(function(m) {
+    var p = String(m.replyTo).split(':');
+    if (p[1] !== PICNIC.id || !picnicOpt(p[2])) return;
+    var o = by[m.studentId];
+    if (!o || (m.at || 0) >= (o.at || 0)) by[m.studentId] = { k: p[2], at: m.at || 0, name: m.name || '', cls: m.cls || '', studentId: m.studentId };
+  });
+  return by;
+}
+function picnicMine() { return currentUser ? (picnicLatest()[currentUser.id] || null) : null; }
+
+async function picnicVote(k) {
+  var o = picnicOpt(k);
+  if (!o || cloud.role !== 'student' || !currentUser) return;
+  if (!picnicOpen()) { showToast('Voting is closed now. Your teacher will tell you the final date.', 'error'); return; }
+  var mine = picnicMine();
+  if (mine && mine.k === k) { picnicPopClose(); showToast('✅ You already voted for ' + o.label + '.', 'success'); return; }
+  var m = chatMsgObj('student', '🗳️ Picnic vote: ' + o.label + ' (' + o.day + ')', '', { replyTo: 'poll:' + PICNIC.id + ':' + k });
+  try {
+    await FBAPI.chatSend(m);
+    picnicVotes.push(m);
+    picnicPopClose();
+    showToast('🎉 Thank you! Your vote: ' + o.label + '. You can change it until voting closes.', 'success');
+    if (studentTab === 'home') renderStudentDashContent();
+  } catch (e) {
+    showToast('Could not save your vote. Please check your internet and try again.', 'error');
+  }
+}
+
+// 🏠 the student's home page: a BREAKING NEWS card
+function picnicBannerHtml() {
+  if (cloud.role !== 'student') return '';
+  var mine = picnicMine(), open = picnicOpen();
+  if (!open && !mine) return '';
+  var btns = PICNIC.opts.map(function(o) {
+    var sel = mine && mine.k === o.k;
+    return '<button type="button" class="btn ' + (sel ? 'btn-green' : 'btn-slate') + '" style="flex:1; min-width:130px; flex-direction:column; line-height:1.25; padding:10px 8px;"' + (open ? ' onclick="picnicVote(\'' + o.k + '\')"' : ' disabled') + '>' +
+      '<span style="font-weight:900; font-size:1rem;">' + (sel ? '✅ ' : '📅 ') + o.label + '</span><span style="font-size:0.76rem; opacity:0.85;">' + o.day + '</span></button>';
+  }).join('');
+  return '<div class="card picnic-card">' +
+    '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">' + PICNIC.title + ' &nbsp;Vote for the picnic date! &nbsp;🎉&nbsp; 19 December or 3 January? &nbsp;🎉</span></div>' +
+    '<div style="font-weight:900; font-size:1.1rem; margin:10px 0 2px 0;">🎉 We are going on a PICNIC!</div>' +
+    '<div style="font-size:0.88rem; color:#cbd5e1; margin-bottom:10px;">' + (open ? (mine ? 'Thank you for voting! You can still change your vote.' : 'Which date do you like? Tap one to vote.') : 'Voting is closed. Your teacher will tell you the final date soon.') + '</div>' +
+    '<div style="display:flex; gap:8px; flex-wrap:wrap;">' + btns + '</div>' +
+    (mine ? '<div style="font-size:0.8rem; color:#86efac; margin-top:8px;">Your vote: <b>' + esc(picnicOpt(mine.k).label) + '</b></div>' : '') +
+  '</div>';
+}
+
+// 📰 the BREAKING NEWS pop-up: once per opening, until the student has voted
+function picnicMaybePop() {
+  if (picnicPopShown || cloud.role !== 'student' || !currentUser || examState || !picnicOpen() || chatMsgs === null) return;
+  if (picnicMine()) return;
+  if (!document.getElementById('view-student-dash').classList.contains('active')) return;
+  picnicPopShown = true;
+  var box = document.getElementById('picnic-pop');
+  if (!box) { box = document.createElement('div'); box.id = 'picnic-pop'; document.body.appendChild(box); }
+  box.innerHTML = '<div class="picnic-pop-in" role="dialog" aria-label="Breaking news: picnic vote">' +
+    '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">PICNIC! &nbsp;🎉&nbsp; Vote for the date &nbsp;🎉&nbsp; PICNIC! &nbsp;🎉</span></div>' +
+    '<div style="font-size:3rem; margin-top:10px;">🎉🚌🌳</div>' +
+    '<div style="font-weight:900; font-size:1.35rem; margin:4px 0;">We are going on a PICNIC!</div>' +
+    '<div style="color:#cbd5e1; font-size:0.92rem; margin-bottom:14px;">Which date do you like? Tap one to vote:</div>' +
+    '<div style="display:flex; flex-direction:column; gap:10px;">' +
+      PICNIC.opts.map(function(o) {
+        return '<button type="button" class="btn btn-green" style="font-size:1.05rem; padding:12px; flex-direction:column; line-height:1.3;" onclick="picnicVote(\'' + o.k + '\')"><b>📅 ' + o.label + '</b><span style="font-size:0.8rem; opacity:0.9;">' + o.day + '</span></button>';
+      }).join('') +
+    '</div>' +
+    '<button type="button" class="btn btn-slate btn-sm" style="margin-top:12px;" onclick="picnicPopClose()">Later</button>' +
+  '</div>';
+  box.style.display = 'flex';
+}
+function picnicPopClose() { var b = document.getElementById('picnic-pop'); if (b) b.style.display = 'none'; }
+
+// 🔔 a vote button pressed in the phone notification (sw.js opens the app with ?pv=<choice>, or sends a message)
+var picnicPendingVote = '';
+(function() {
+  try {
+    var m = /[?&]pv=([a-z0-9]+)/.exec(location.search);
+    if (m) { picnicPendingVote = m[1]; history.replaceState(null, '', location.pathname + location.hash); }
+  } catch (e) {}
+  if ('serviceWorker' in navigator) { try { navigator.serviceWorker.startMessages(); } catch (e) {} navigator.serviceWorker.addEventListener('message', function(e) {
+    if (e.data && e.data.picnicVote) { picnicPendingVote = String(e.data.picnicVote); picnicTryPending(); }
+  }); }
+})();
+function picnicTryPending() {
+  if (!picnicPendingVote || cloud.role !== 'student' || !currentUser || chatMsgs === null) return;
+  var k = picnicPendingVote;
+  picnicPendingVote = '';
+  picnicPopShown = true;
+  picnicVote(k);
+}
+
+// 👩‍🏫 the teacher's results window
+function openPicnicAdmin() {
+  if (!teacherOnly()) return;
+  picnicAdminOpen = true;
+  renderPicnicAdmin();
+  document.getElementById('row-editor-modal').classList.remove('hidden');
+}
+function renderPicnicAdmin() {
+  var body = document.getElementById('row-editor-body');
+  if (!body || cloud.role !== 'admin') return;
+  var by = picnicLatest(), open = picnicOpen();
+  var studs = DB.get(K.U).filter(isActiveStu);
+  var total = Object.keys(by).length;
+  var cols = PICNIC.opts.map(function(o) {
+    var list = Object.keys(by).map(function(id) { return by[id]; }).filter(function(v) { return v.k === o.k; })
+      .sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var pc = total ? Math.round(list.length * 100 / total) : 0;
+    return '<div class="card" style="flex:1; min-width:220px; margin:0;">' +
+      '<div style="font-weight:900; font-size:1.05rem;">📅 ' + o.label + ' <span style="font-size:0.8rem; color:var(--text-muted);">(' + o.day + ')</span></div>' +
+      '<div style="font-size:2rem; font-weight:900; color:#34d399;">' + list.length + ' <span style="font-size:0.9rem; color:var(--text-muted);">vote' + (list.length === 1 ? '' : 's') + ' • ' + pc + '%</span></div>' +
+      '<div style="height:10px; border-radius:6px; background:rgba(148,163,184,0.2); overflow:hidden; margin:4px 0 8px 0;"><div style="height:100%; width:' + pc + '%; background:#34d399;"></div></div>' +
+      '<div style="max-height:220px; overflow:auto; font-size:0.84rem; line-height:1.7;">' + (list.length ? list.map(function(v) { return '• ' + esc(v.name || v.studentId) + ' <span style="color:var(--text-muted);">' + esc(v.cls) + '</span>'; }).join('<br>') : '<span style="color:var(--text-muted);">No votes yet.</span>') + '</div>' +
+    '</div>';
+  }).join('');
+  var notVoted = studs.filter(function(u) { return !by[u.id]; });
+  body.innerHTML =
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">🎉 Picnic Vote</h3><button type="button" onclick="picnicAdminOpen=false; closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
+    '<div style="font-size:0.9rem; margin-bottom:10px;">Voting: <b style="color:' + (open ? '#34d399' : '#f87171') + ';">' + (open ? 'OPEN — students see the BREAKING NEWS' : 'CLOSED') + '</b> • ' + total + ' of ' + studs.length + ' students voted</div>' +
+    '<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">' + cols + '</div>' +
+    '<details class="card" style="margin:0 0 12px 0; padding:10px;"><summary style="cursor:pointer; font-weight:800;">⏳ Not voted yet (' + notVoted.length + ')</summary><div style="font-size:0.84rem; line-height:1.7; margin-top:6px; max-height:200px; overflow:auto;">' +
+      (notVoted.length ? notVoted.map(function(u) { return '• ' + esc(u.fullName || u.id) + ' <span style="color:var(--text-muted);">' + esc(u.studentClass || u.batch || '') + '</span>'; }).join('<br>') : 'Everyone has voted! 🎉') + '</div></details>' +
+    '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+      '<button type="button" class="btn btn-red" onclick="picnicNotifyAll()">🔔 Send notification to students' + (notVoted.length ? ' (not voted: ' + notVoted.length + ')' : '') + '</button>' +
+      (open ? '<button type="button" class="btn btn-slate" onclick="picnicSetOpen(false)">⏹ Stop voting</button>'
+            : '<button type="button" class="btn btn-green" onclick="picnicSetOpen(true)">▶ Open voting again</button>') +
+    '</div>' +
+    '<p style="font-size:0.76rem; color:var(--text-muted); margin:10px 0 0 0;">The notification has two buttons, <b>19 Dec</b> and <b>3 Jan</b>: on Android a student can vote straight from it (the app opens for a second and saves the vote). On iPhone a tap opens the app with the vote. It reaches only students who turned on 🔔 notifications.</p>';
+}
+async function picnicNotifyAll() {
+  if (!teacherOnly()) return;
+  if (!pushReady()) { showToast('Phone notifications are not set up yet: Settings → 🔔 Phone notifications. The BREAKING NEWS still shows inside the app.', 'error'); return; }
+  var by = picnicLatest();
+  var ids = pushIds(function(u) { return !by[u.id]; });
+  if (!ids.length) { showToast('Everyone has voted already. 🎉', 'success'); return; }
+  showToast('🔔 Sending…', 'success');
+  var r = await pushSend(ids, '🔴 BREAKING NEWS: PICNIC! 🎉', 'Vote for the picnic date: 19 December (Sat) or 3 January (Sun)? Tap a date below, or open the app.', 'picnic', 'picnic1');
+  if (r && r.ok) showToast('🔔 Sent to ' + (r.sent || 0) + ' phone(s).' + (r.failed ? ' ' + r.failed + ' failed.' : ''), 'success');
+  else showToast('Could not send. Check Settings → 🔔 Phone notifications → 🔌 Check.', 'error');
+}
+function picnicSetOpen(on) {
+  if (!teacherOnly()) return;
+  cloud.picnicOpen = !!on;
+  try { FBAPI.saveSetting('config', { picnicOpen: !!on }); } catch (e) { window.onCloudError(e, 'config'); }
+  showToast(on ? '▶ Voting is open again.' : '⏹ Voting stopped. Students see "Voting is closed".', 'success');
+  renderPicnicAdmin();
+}
+function updatePicnicBadge() {
+  var b = document.getElementById('nav-picnic-badge');
+  if (!b) return;
+  var n = Object.keys(picnicLatest()).length;
+  b.textContent = n;
+  b.classList.toggle('hidden', !n);
+}
+
 window.onChatData = function(list) {
   var before = chatMsgs;
-  chatMsgs = (list || []).slice().sort(function(a, b) { return (a.at || 0) - (b.at || 0); });
+  // 🎉 the picnic votes are not chat messages: kept apart, never shown in the chat
+  picnicVotes = (list || []).filter(isPollMsg);
+  list = (list || []).filter(function(m) { return !isPollMsg(m); });
+  chatMsgs = list.slice().sort(function(a, b) { return (a.at || 0) - (b.at || 0); });
+  updatePicnicBadge();
+  if (cloud.role === 'admin' && picnicAdminOpen && !document.getElementById('row-editor-modal').classList.contains('hidden')) renderPicnicAdmin();
+  if (cloud.role === 'student') setTimeout(function() { picnicTryPending(); picnicMaybePop(); }, 1200);
   if (before && list) {
     var old = {};
     before.forEach(function(m) { old[m.id] = 1; });
@@ -18497,7 +18697,7 @@ function openQuickOpenSetting() {
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><h3 style="margin:0;">⚙️ Quick open setting <span style="font-size:0.7rem; color:var(--text-muted);">(teacher only)</span></h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
     '<p style="font-size:0.86rem; color:#cbd5e1; margin:0 0 12px 0;">When this is <b>ON</b>, students do not see the “Opening ACSM Portal…” waiting screen. The portal opens at once and the data fills in by itself in a second or two. Your own (teacher) screen does not change.</p>' +
-    '<div style="font-size:1rem; margin-bottom:14px;">Now: <b style="color:' + (on ? '#34d399' : '#f87171') + ';">' + (on ? 'ON — opens directly' : 'OFF — shows the Connecting screen') + '</b></div>' +
+    '<div style="font-size:1rem; margin-bottom:14px;">Now: <b style="color:' + (on ? '#34d399' : '#f87171') + ';">' + (on ? 'ON — opens directly' : 'OFF — shows the waiting screen') + '</b></div>' +
     '<div style="display:flex; gap:8px;">' +
       '<button type="button" class="btn btn-green" onclick="saveQuickOpen(true)">✅ Turn ON</button>' +
       '<button type="button" class="btn btn-slate" onclick="saveQuickOpen(false)">Turn OFF</button>' +

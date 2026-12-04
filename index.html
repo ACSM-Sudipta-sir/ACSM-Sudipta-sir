@@ -3933,7 +3933,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261205003755';
+var APP_BUILD = '20261205004421';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15566,7 +15566,51 @@ function hwIsForStudent(t, u) {
   var uClass = u.studentClass || u.batch || 'Class 12';
   if (t.batchNo && t.batchNo !== 'ALL' && (u.batchNo || 'Batch 01') !== t.batchNo) return false;
   if (t.board && t.board !== 'ALL' && boardGroup(u.board) !== t.board) return false;   // 🏫 only one board
+  if (t.sem && t.sem !== 'ALL' && (boardGroup(u.board) !== 'WB' || u.semester !== t.sem)) return false;   // 📘 only one West Bengal semester
   return !t.cls || t.cls === 'ALL' || t.cls === uClass;
+}
+// "Class XII • WBCHSE • Semester IV" — who a homework / assessment is for, in words
+function hwTargetText(t) {
+  var c = !t.cls || t.cls === 'ALL' ? 'All classes' : t.cls;
+  var out = [romanTxt ? romanTxt(c) : c];
+  if (t.board && t.board !== 'ALL') out.push(boardLabel(t.board, t.cls === 'ALL' ? '' : t.cls));
+  if (t.sem && t.sem !== 'ALL') out.push(semName(t.sem));
+  if (t.batchNo && t.batchNo !== 'ALL') out.push(t.batchNo);
+  return out.join(' • ');
+}
+// 🎯 one list with every real group: "Class XII (all boards)", "Class XII • WBCHSE", "Class XII • WBCHSE • Semester IV" …
+// (only groups that have students; the number = how many students get it)
+function hwTargetOpts(cur, batchNo) {
+  var studs = DB.get(K.U).filter(isActiveStu).filter(function(u) { return !batchNo || batchNo === 'ALL' || (u.batchNo || 'Batch 01') === batchNo; });
+  var key = function(c, b, s) { return [c, b || 'ALL', s || 'ALL'].join('|'); };
+  var curKey = key(cur.cls || 'ALL', cur.board, cur.sem), opts = [], seen = {};
+  var add = function(c, b, s, label, n) { var k = key(c, b, s); seen[k] = 1; opts.push('<option value="' + escA(k) + '"' + (k === curKey ? ' selected' : '') + '>' + esc(label) + ' — ' + n + ' student' + (n === 1 ? '' : 's') + '</option>'); };
+  add('ALL', 'ALL', 'ALL', 'All classes, all boards', studs.length);
+  studentClasses().forEach(function(c) {
+    var inC = studs.filter(function(u) { return (u.studentClass || u.batch || 'Class 12') === c; });
+    if (!inC.length) return;
+    var cName = romanTxt ? romanTxt(c) : c;
+    add(c, 'ALL', 'ALL', cName + ' (all boards)', inC.length);
+    BOARD_GROUPS.forEach(function(g) {
+      var inB = inC.filter(function(u) { return boardGroup(u.board) === g[0]; });
+      if (!inB.length) return;
+      add(c, g[0], 'ALL', cName + ' • ' + boardLabel(g[0], c) + (g[0] === 'WB' && semestersFor(c).length ? ' (both semesters)' : ''), inB.length);
+      if (g[0] === 'WB') semestersFor(c).forEach(function(sm) {
+        var n = inB.filter(function(u) { return u.semester === sm; }).length;
+        if (n) add(c, 'WB', sm, cName + ' • ' + boardLabel('WB', c) + ' • ' + semName(sm), n);
+      });
+    });
+  });
+  if (!seen[curKey]) opts.unshift('<option value="' + escA(curKey) + '" selected>(as chosen below)</option>');
+  return opts.join('');
+}
+// the semester box: only for a West Bengal class that has semesters
+function hwSemOpts(sel, cls, board, batchNo) {
+  var sems = board === 'WB' ? semestersFor(cls) : [];
+  if (!sems.length) return '';
+  var base = DB.get(K.U).filter(isActiveStu).filter(function(u) { return hwIsForStudent({ cls: cls, batchNo: batchNo, board: 'WB' }, u); });
+  return '<option value="ALL"' + (!sel || sel === 'ALL' ? ' selected' : '') + '>Both semesters (' + base.length + ')</option>' +
+    sems.map(function(sm) { var n = base.filter(function(u) { return u.semester === sm; }).length; return '<option value="' + sm + '"' + (sel === sm ? ' selected' : '') + '>' + esc(semName(sm)) + ' (' + n + ')</option>'; }).join('');
 }
 // the board choices, with how many students of the chosen class / batch are in each
 function hwBoardOpts(sel, cls, batchNo) {
@@ -16298,7 +16342,7 @@ function renderAdminHwContent() {
         (known && !nNew && !cs.redo.length && cs.done.length ? '<span style="font-size:0.76rem; color:#86efac;">nothing waiting</span>' : '') +
       '</div>' +
       '<div style="font-size:0.8rem; color:var(--text-muted); line-height:1.7; margin-bottom:10px;">' +
-        '📁 ' + esc(t.cls === 'ALL' ? 'All classes' : t.cls) + (t.batchNo && t.batchNo !== 'ALL' ? ' • ' + esc(t.batchNo) : '') + (t.board && t.board !== 'ALL' ? ' • 🏫 ' + esc(boardLabel(t.board, t.cls === 'ALL' ? '' : t.cls)) : '') + ' • 👥 ' + n + ' student(s) ' + onlyBadge(t.onlyFor) + '<br>' +
+        '📁 ' + esc(t.cls === 'ALL' ? 'All classes' : t.cls) + (t.batchNo && t.batchNo !== 'ALL' ? ' • ' + esc(t.batchNo) : '') + (t.board && t.board !== 'ALL' ? ' • 🏫 ' + esc(boardLabel(t.board, t.cls === 'ALL' ? '' : t.cls)) : '') + (t.sem && t.sem !== 'ALL' ? ' • 📘 <b>' + esc(semName(t.sem)) + '</b>' : '') + ' • 👥 ' + n + ' student(s) ' + onlyBadge(t.onlyFor) + '<br>' +
         '🗓 <b>' + esc(hwWindowText(t)) + '</b>' + (t.dueAtMs ? (hwLateOk(t) ? ' (late allowed)' : ' (no late)') : '') + (k.marks ? ' • Full marks: <b>' + (t.maxMarks || 0) + '</b>' : '') +
         (t.hasPdf ? ' • 📄 question PDF' : '') +
       '</div>' +
@@ -16340,9 +16384,13 @@ function openHwTaskModal(id) {
       '<div><label class="label">⏰ Submission opens from (date &amp; time)</label><input type="datetime-local" id="hw-open" class="input" value="' + escA(t && t.openAtMs ? toLocalInput(t.openAtMs) : '') + '"><div style="font-size:0.72rem; color:var(--text-muted); margin-top:-6px;">Empty = students can submit at once</div></div>' +
       '<div><label class="label">⏰ Submission closes at (date &amp; time)</label><input type="datetime-local" id="hw-due" class="input" value="' + escA(toLocalInput(due)) + '"></div>' +
       '<label class="col-pill" style="cursor:pointer; display:flex; grid-column:1 / -1; margin:0 0 10px 0;"><input type="checkbox" id="hw-late"' + (t && t.lateOk !== false ? ' checked' : '') + '> <span>Accept late work after closing (marked “late”). Untick = the upload button closes at the closing time.</span></label>' +
+      // 🎯 class + board + semester in ONE choice (e.g. "Class XII • WBCHSE • Semester IV"); the boxes below follow it
+      '<div style="grid-column:1 / -1;"><label class="label">🎯 Give it to (class • board • semester)</label><select id="hw-target" class="select" onchange="hwPickTarget(this.value)" style="border:2px solid #f59e0b;">' + hwTargetOpts({ cls: cls, board: t ? t.board : 'ALL', sem: t ? t.sem : 'ALL' }, t ? t.batchNo : 'ALL') + '</select></div>' +
       '<div><label class="label">Class</label><select id="hw-cls" class="select" onchange="hwOnlyRedraw()">' + clsOpts + '</select></div>' +
       '<div><label class="label">Batch</label><select id="hw-batch" class="select" onchange="hwOnlyRedraw()">' + bOpts + '</select></div>' +
       '<div><label class="label">🏫 Board</label><select id="hw-board" class="select" onchange="hwOnlyRedraw()">' + hwBoardOpts(t ? t.board : 'ALL', cls, t ? t.batchNo : 'ALL') + '</select></div>' +
+      '<div id="hw-sem-wrap"><label class="label">📘 Semester (West Bengal board)</label><select id="hw-sem" class="select" onchange="hwOnlyRedraw()" data-cur="' + escA(t && t.sem ? t.sem : 'ALL') + '"></select></div>' +
+      '<div id="hw-goes" style="grid-column:1 / -1; margin:-4px 0 10px; padding:8px 12px; border-radius:10px; background:rgba(22,163,74,0.12); border:1px solid #16a34a; color:#bbf7d0; font-size:0.9rem;"></div>' +
       (k.marks ? '<div><label class="label">Full marks</label><input type="number" id="hw-max" class="input" min="1" value="' + (t ? t.maxMarks : 20) + '"></div>' : '') +
       '<div><label class="label">Question PDF (optional' + (t && t.hasPdf ? ' — a PDF is attached; choose a new one to replace it' : '') + ')</label><input type="file" id="hw-pdf" accept="application/pdf,.pdf" class="input"></div>' +
     '</div>' +
@@ -16355,15 +16403,48 @@ function openHwTaskModal(id) {
   hwOnlyRedraw();
 }
 // the students of the chosen class / batch (the list to tick from)
-function hwOnlyCand() {
-  var c = (document.getElementById('hw-cls') || {}).value || 'ALL', b = (document.getElementById('hw-batch') || {}).value || 'ALL';
-  var bd = (document.getElementById('hw-board') || {}).value || 'ALL';
-  return hwStudentsOf({ cls: c, batchNo: b, board: bd });
+function hwOnlyTarget() {
+  var v = function(id) { return (document.getElementById(id) || {}).value || 'ALL'; };
+  var semEl = document.getElementById('hw-sem');
+  var sem = semEl && semEl.options.length && document.getElementById('hw-sem-wrap').style.display !== 'none' ? (semEl.value || 'ALL') : 'ALL';
+  return { cls: v('hw-cls'), batchNo: v('hw-batch'), board: v('hw-board'), sem: sem };
+}
+function hwOnlyCand() { return hwStudentsOf(hwOnlyTarget()); }
+// 🎯 a choice in the one-list box → the Class / Board / Semester boxes below
+function hwPickTarget(val) {
+  var p = String(val || '').split('|');
+  if (p.length < 3) return;
+  var c = document.getElementById('hw-cls'), b = document.getElementById('hw-board'), s = document.getElementById('hw-sem');
+  if (c) c.value = p[0];
+  if (b) { b.innerHTML = hwBoardOpts(p[1], p[0], (document.getElementById('hw-batch') || {}).value || 'ALL'); b.value = p[1]; }
+  if (s) s.setAttribute('data-cur', p[2]);
+  hwOnlyRedraw();
 }
 function hwOnlyRedraw() {
   // the student counts next to each board follow the chosen class / batch
+  var cls = (document.getElementById('hw-cls') || {}).value || 'ALL', bat = (document.getElementById('hw-batch') || {}).value || 'ALL';
   var bs = document.getElementById('hw-board');
-  if (bs) bs.innerHTML = hwBoardOpts(bs.value, (document.getElementById('hw-cls') || {}).value || 'ALL', (document.getElementById('hw-batch') || {}).value || 'ALL');
+  if (bs) bs.innerHTML = hwBoardOpts(bs.value, cls, bat);
+  // 📘 the semester box: shown only for a West Bengal class with semesters (Class 11: Sem I / II, Class 12: Sem III / IV)
+  var ss = document.getElementById('hw-sem'), sw = document.getElementById('hw-sem-wrap');
+  if (ss && sw) {
+    var want = ss.options.length ? ss.value : (ss.getAttribute('data-cur') || 'ALL');
+    if (ss.getAttribute('data-cur')) { want = ss.getAttribute('data-cur'); ss.removeAttribute('data-cur'); }
+    var o = hwSemOpts(want, cls, bs ? bs.value : 'ALL', bat);
+    ss.innerHTML = o;
+    sw.style.display = o ? '' : 'none';
+  }
+  var tg = hwOnlyTarget();
+  var tsel = document.getElementById('hw-target');
+  if (tsel) tsel.innerHTML = hwTargetOpts(tg, bat);
+  var n = hwStudentsOf(tg).length, g = document.getElementById('hw-goes');
+  if (g) g.innerHTML = '✅ Goes to: <b>' + esc(hwTargetText(tg)) + '</b> — <b>' + n + '</b> student' + (n === 1 ? '' : 's') +
+    (tg.board === 'ALL' && tg.cls !== 'ALL' ? ' <span style="color:#fde68a;">(every board — choose a board / semester above if it is only for one)</span>' : '') +
+    (function() {   // West Bengal students of this class whose semester is not set would NOT get a one-semester task
+      if (!tg.sem || tg.sem === 'ALL') return '';
+      var noSem = DB.get(K.U).filter(isActiveStu).filter(function(u) { return hwIsForStudent({ cls: tg.cls, batchNo: tg.batchNo, board: 'WB' }, u) && !u.semester; });
+      return noSem.length ? '<div style="color:#fca5a5; margin-top:4px;">⚠ ' + noSem.length + ' West Bengal student(s) of this class have no semester set (' + esc(noSem.slice(0, 4).map(function(u) { return u.fullName; }).join(', ')) + (noSem.length > 4 ? ' …' : '') + ') — they will NOT get it. Set their semester on the Admission page.</div>' : '';
+    })();
   var w = document.getElementById('hw-only-wrap');
   if (w && onlyPick.hw) w.innerHTML = onlyPickHtml('hw', hwOnlyCand());
 }
@@ -16380,6 +16461,7 @@ async function saveHwTask(id, kind) {
     id: id || ('hw_' + Date.now()), kind: kind, title: title,
     cls: document.getElementById('hw-cls').value, batchNo: document.getElementById('hw-batch').value,
     board: document.getElementById('hw-board').value || 'ALL',
+    sem: hwOnlyTarget().sem || 'ALL',          // 📘 West Bengal: only one semester (Sem 1–4), or ALL
     instructions: document.getElementById('hw-text').value.trim(),
     dueAtMs: fromLocalInput(document.getElementById('hw-due').value) || 0,
     openAtMs: fromLocalInput(document.getElementById('hw-open').value) || 0,
@@ -16393,6 +16475,8 @@ async function saveHwTask(id, kind) {
   var hwOnly = onlyResult('hw', hwOnlyCand());
   if (hwOnly === false) { showToast('Tick at least one student, or choose "Everyone".', 'error'); return; }
   task.onlyFor = hwOnly || null;
+  if (task.sem !== 'ALL') task.board = 'WB';                       // a semester is always the West Bengal board
+  if (!task.onlyFor && !hwStudentsOf(task).length) { showToast('No student is in ' + hwTargetText(task) + '. Choose another class / board / semester.', 'error'); return; }
   var btn = document.getElementById('hw-save-btn');
   btn.disabled = true;
   btn.textContent = 'Saving…';
@@ -16408,7 +16492,7 @@ async function saveHwTask(id, kind) {
     // ⏰ every open student app reads the homework again at once (new date / time shows, lock follows it)
     FBAPI.saveSetting('config', { hwVer: Date.now() });
     closeModal();
-    showToast(HW_KINDS[kind].title + ' saved' + (timeChanged ? ' — ⏰ new time: ' + hwWindowText(task) + '. Students see it at once.' : ' — ' + (task.onlyFor ? 'only ' + onlyNames(task.onlyFor).join(', ') + ' can see it.' : 'students of ' + (task.cls === 'ALL' ? 'all classes' : task.cls) + ' can see it now.')), 'success');
+    showToast(HW_KINDS[kind].title + ' saved' + (timeChanged ? ' — ⏰ new time: ' + hwWindowText(task) + '. Students see it at once.' : ' — ' + (task.onlyFor ? 'only ' + onlyNames(task.onlyFor).join(', ') + ' can see it.' : 'it goes to ' + hwTargetText(task) + ' (' + hwStudentsOf(task).length + ' students).')), 'success');
     // the list shows the new time right away (no waiting for the reload)
     hwCache = (hwCache || []).filter(function(x) { return x.id !== task.id; });
     hwCache.unshift(task);

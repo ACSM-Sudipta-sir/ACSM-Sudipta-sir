@@ -3141,10 +3141,68 @@ function mxTags(h) {
 function mx(s) { return mxTags(esc(fixMath(s))); }
 // maths written without \( \) — e.g. "x^2 - 5x + 6 = 0", "18/100", "2x + 3 = 7" — is found and wrapped, so KaTeX draws it.
 // Long words are never touched; a text that already has \( \), \[ \] or $ is left as it is.
+// ∑ Every bit of maths becomes KaTeX: the parts already inside \( \), \[ \] or $ $ stay as they are; in the text
+// BETWEEN them, LaTeX written bare (e.g. "x_1 + x_2 = \frac{5}{2}", "\sqrt{3}") is wrapped as ONE formula (so the
+// student never sees "\frac" or "_"), then plain maths ("x^2 - 5x + 6 = 0") as before.
 function autoMath(s) {
-  s = String(s == null ? '' : s);
-  if (/\\\(|\\\[|\$/.test(s)) return s;
-  return s.replace(/[A-Za-z0-9.(){}\[\]√π]+(?:\s*(?:\^|=|\+|−|-|\*|×|÷|\/|<|>|≤|≥)\s*[A-Za-z0-9.(){}\[\]√π]+)+/g, function(m) {
+  s = String(s == null ? '' : s).replace(/\\\\(?=[a-zA-Z()\[\]])/g, '\\');
+  var re = /\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\$[^$\n]+?\$/g, out = '', last = 0, m;
+  while ((m = re.exec(s))) { out += autoMathText(s.slice(last, m.index)) + m[0]; last = re.lastIndex; }
+  return out + autoMathText(s.slice(last));
+}
+var TEX_BARE_RE = /\\[a-zA-Z]+|\\[,;!]|[A-Za-z0-9)\]}'][_^]|[_^]\{/;
+// bare LaTeX in a piece of plain text → \( … \) around each whole formula (several words long if needed)
+function wrapBareTex(t) {
+  if (!TEX_BARE_RE.test(t)) return t;
+  var FN = /(^|[^\\a-zA-Z])(sin|cos|tan|cot|sec|cosec|csc|log|ln|lim|exp|max|min|det)(?![a-zA-Z])/g;
+  var isTex = function(w) { return TEX_BARE_RE.test(w); };
+  var isMathy = function(w) {
+    if (isTex(w)) return true;
+    if (/^[A-Za-z]$/.test(w)) return true;                                  // a single letter (x, a, n …)
+    var strip = w.replace(/\\[a-zA-Z]+|\\[,;:! ]/g, '').replace(FN, '$1').replace(/(^|[^A-Za-z])d[a-z](?![A-Za-z])/g, '$1');   // \, spaces, dx / dy
+    if (/[A-Za-zঀ-৿]{2,}/.test(strip)) return false;               // a word ("is", "the", "wrong") ends the formula
+    return /^[A-Za-z0-9.,=+\-−*×÷\/<>≤≥(){}\[\]|^_'!:;&√π°]*$/.test(strip);
+  };
+  var parts = t.split(/(\s+)/), out = [], i = 0;
+  while (i < parts.length) {
+    var w = parts[i];
+    if (!w || /^\s+$/.test(w) || !isMathy(w)) { out.push(w); i++; continue; }
+    // the longest run of maths words (spaces between them kept)
+    var j = i, lastM = i, hasTex = false;
+    while (j < parts.length) {
+      var x = parts[j];
+      if (/^\s+$/.test(x) || x === '') { j++; continue; }
+      if (!isMathy(x)) break;
+      if (isTex(x)) hasTex = true;
+      lastM = j; j++;
+    }
+    var grp = parts.slice(i, lastM + 1).join('');
+    i = lastM + 1;
+    if (!hasTex) { out.push(grp); continue; }
+    // full stop / comma after the formula stays outside it; an unmatched bracket at either end too
+    var pre = '', post = '';
+    var tail = grp.match(/[.,;:!?]+$/); if (tail && !/\\[a-zA-Z]+[.,;:!?]+$/.test(grp)) { post = tail[0]; grp = grp.slice(0, -post.length); }
+    var cnt = function(str, ch) { return str.split(ch).length - 1; };
+    while (grp.charAt(0) === '(' && cnt(grp, '(') > cnt(grp, ')')) { pre += '('; grp = grp.slice(1); }
+    while (grp.slice(-1) === ')' && cnt(grp, ')') > cnt(grp, '(')) { post = ')' + post; grp = grp.slice(0, -1); }
+    if (cnt(grp, '{') !== cnt(grp, '}') || !grp.trim()) { out.push(pre + grp + post); continue; }   // broken braces: left as written
+    grp = grp.replace(FN, function(mm, a, f) { return a + (f === 'cosec' ? '\\operatorname{cosec}' : '\\' + f) + ' '; })
+      .replace(/\\cosec(?![a-zA-Z])/g, '\\operatorname{cosec}');
+    out.push(pre + '\\(' + grp + '\\)' + post);
+  }
+  return out.join('');
+}
+function autoMathText(s) {
+  if (!s) return s;
+  s = wrapBareTex(s);
+  // plain maths, only in the text that is still outside a formula
+  var re = /\\\([\s\S]*?\\\)/g, out = '', last = 0, m;
+  while ((m = re.exec(s))) { out += autoMathPlain(s.slice(last, m.index)) + m[0]; last = re.lastIndex; }
+  return out + autoMathPlain(s.slice(last));
+}
+function autoMathPlain(s) {
+  if (!s) return s;
+  return s.replace(/[A-Za-z0-9.(){}\[\]√π']+(?:\s*(?:\^|=|\+|−|-|\*|×|÷|\/|<|>|≤|≥)\s*[A-Za-z0-9.(){}\[\]√π']+)+/g, function(m) {
     if (!/[\d^=]/.test(m) || /[A-Za-z]{4,}/.test(m)) return m;   // plain words ("self-study", "Class-12 batch")
     var tail = (m.match(/[.,]+$/) || [''])[0];
     var core = m.slice(0, m.length - tail.length);
@@ -3798,7 +3856,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261204162516';
+var APP_BUILD = '20261205001451';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -16693,13 +16751,13 @@ function hwCopyPrompt() {
     '"overall":"<2–3 sentences: which questions are right, which are wrong>",' +
     '"handStart":<PDF page where this student\'s HANDWRITING starts>,' +
     '"questions":[{"q":"<Q-number of THIS task>","verdict":"correct | slip | wrong | skipped","note":"<short: the answer value, or see E1>","pdfPage":<PDF page of its FINAL ANSWER>,"page":<handwritten page>,"box":[ymin,xmin,ymax,xmax]}],' +
-    '"errors":[{"tag":"E1","q":"<Q-number of THIS task>","severity":"wrong | slip","title":"<what is wrong, short>","written":"<the student\'s own line, copied exactly>","correct":"<the correct working, short>","feedback":"<why it went wrong and how to avoid it>","pen":"<red-pen note to write beside the circle on the page: max 8 words, plain text, no LaTeX>","pdfPage":<page of the PDF FILE where this line is>,"page":<handwritten page number>,"box":[ymin,xmin,ymax,xmax]}],' +
+    '"errors":[{"tag":"E1","q":"<Q-number of THIS task>","severity":"wrong | slip","title":"<what is wrong, short>","written":"<the student\'s own line, copied exactly>","correct":"<the correct working, short>","feedback":"<why it went wrong and how to avoid it>","pen":"<red-pen note to write beside the circle on the page: max 8 words, every bit of maths in LaTeX inside \\( \\)>","pdfPage":<page of the PDF FILE where this line is>,"page":<handwritten page number>,"box":[ymin,xmin,ymax,xmax]}],' +
     '"missed":["<Q-number>: <the part left out>"],"hints":["<Q-number>: Idea: … Step 1: … Step 2: … (see HOW TO WRITE A HINT)"],' +
     '"strengths":["<1–3 things done well>"],"advice":["<2–4 general tips>"],"skipped":["<Q-numbers not attempted>"],"wrongPdf":false,"resubmit":true}]\n\n' +
     'Check EVERY question of the task one by one, line by line. Re-work every answer yourself and compare it with the script.\n' +
     fbDetailPromptRules() +
     '- "pdfPage": the page number of the PDF FILE (as a PDF viewer counts, cover = page 1). "page": the handwritten page (pdfPage minus the cover and question-paper pages). Give both.\n' +
-    '- "pen": what a teacher would write in red beside the circled mistake, e.g. "AB = 60 m, not 65", "sign error: -3", "unit missing". Max 8 words, plain text.\n' +
+    '- "pen": what a teacher would write in red beside the circled mistake, e.g. "AB = 60 m, not 65", "sign error: \\(-3\\)", "\\(x_1 = 2\\), not 3", "unit missing". Max 8 words; the maths in LaTeX inside \\( \\) (it is drawn on the page by KaTeX).\n' +
     '- "skipped": the questions the student did NOT attempt at all (e.g. ["Q4","Q7"]).\n' +
     '- "missed": the parts the student left out in an attempted answer (a step, a reason, the final answer, the unit, a diagram, the check …). Start every line with the question number ("Q2: …").\n' +
     '- "hints": for EVERY question with a mistake, a missed part or left out (skipped), one hint per question, starting with the question number ("Q5(a): …").\n' + HINT80_RULE +
@@ -16859,7 +16917,8 @@ function fbCopyDetail(from, to) {
 }
 // the part of the prompt that asks for the detailed report (shared by homework and exam prompts)
 function fbDetailPromptRules() {
-  return '- "overall": 2–3 sentences on the whole sheet: how many answers are wrong and which, what is good.\n' +
+  return '- MATHS FORMAT (always, in EVERY text field — remark, overall, note, title, written, correct, feedback, pen, mistake, hint, missed, hints, strengths, advice): write every formula, number with a sign, variable, power, subscript, fraction, root, symbol and unit-with-maths in LaTeX inside \\( … \\) (KaTeX), e.g. \\(x_1 = \\frac{5}{2}\\), \\(\\sqrt{3}\\), \\(\\sin^2\\theta\\). Never write bare LaTeX outside \\( \\) (no lone \\frac, x_1, ^2), and never plain-text maths like x^2 or 1/2.\n' +
+    '- "overall": 2–3 sentences on the whole sheet: how many answers are wrong and which, what is good.\n' +
     '- "questions": EVERY question (and part) of the task, in order: "verdict" = "correct" | "slip" (final answer right, but a statement / notation / reason is wrong) | "wrong" | "skipped"; "note" = a short remark (the answer values, or "see E2"). Also give "page" (the handwritten page, same counting as for errors) and "box" [ymin, xmin, ymax, xmax] (0–1000) around the FINAL ANSWER of that question — the teacher puts a ✔ tick there for a correct answer. Leave "box" out if you are not sure.\n' +
     '- "errors": one object per error, tags E1, E2, E3 … in the order of the questions. "severity": "wrong" (answer wrong) or "slip" (answer right, statement wrong). "written": quote EXACTLY what the student wrote. "correct": the correct working, short. "feedback": why it went wrong and how to avoid it, speaking to the student.\n' +
     '  "page": the page of the student\'s HANDWRITTEN pages where this error is (page 1 = the FIRST handwritten page, do NOT count the cover page or the question paper). "box": [ymin, xmin, ymax, xmax] on a 0–1000 scale of that page, around the lines with the error (ymin/ymax from the top, xmin/xmax from the left). Leave "box" out if you are not sure.\n' +
@@ -17007,11 +17066,20 @@ function texToReadable(s) {
   t = t.replace(/\^\{([0-9n-]{1,3})\}|\^([0-9n])/g, function(m, a, b) { return String(a || b).split('').map(function(ch) { return sup[ch] || ch; }).join(''); });
   var map = { '\\times': '×', '\\cdot': '·', '\\div': '÷', '\\pm': '±', '\\theta': 'θ', '\\alpha': 'α', '\\beta': 'β', '\\gamma': 'γ', '\\pi': 'π', '\\circ': '°', '\\degree': '°', '\\neq': '≠', '\\ne': '≠', '\\leq': '≤', '\\le': '≤', '\\geq': '≥', '\\ge': '≥', '\\infty': '∞', '\\Rightarrow': '⇒', '\\implies': '⇒', '\\therefore': '∴', '\\angle': '∠', '\\triangle': '△', '\\sqrt': '√', '\\sin': 'sin', '\\cos': 'cos', '\\tan': 'tan', '\\cot': 'cot', '\\sec': 'sec', '\\csc': 'cosec', '\\log': 'log' };
   Object.keys(map).forEach(function(k) { t = t.split(k).join(map[k]); });
+  t = t.replace(/\\to(?![a-zA-Z])/g, '→').replace(/\\lim(?![a-zA-Z])/g, 'lim').replace(/\\int(?![a-zA-Z])/g, '∫').replace(/\\sum(?![a-zA-Z])/g, 'Σ').replace(/\\Delta(?![a-zA-Z])/g, 'Δ').replace(/\\lambda(?![a-zA-Z])/g, 'λ').replace(/\\mu(?![a-zA-Z])/g, 'μ').replace(/\\sigma(?![a-zA-Z])/g, 'σ').replace(/\\phi(?![a-zA-Z])/g, 'φ').replace(/\\omega(?![a-zA-Z])/g, 'ω').replace(/\\in(?![a-zA-Z])/g, '∈').replace(/\\approx(?![a-zA-Z])/g, '≈');
+  // subscripts: x_1 → x₁, a_{n+1} → aₙ₊₁; one that has no small letters (lim_{x→0}) → written beside it (never a bare "_")
+  var subm = { '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆', '7': '₇', '8': '₈', '9': '₉', '+': '₊', '-': '₋', '=': '₌', '(': '₍', ')': '₎', 'a': 'ₐ', 'e': 'ₑ', 'o': 'ₒ', 'x': 'ₓ', 'i': 'ᵢ', 'j': 'ⱼ', 'n': 'ₙ', 'm': 'ₘ', 'k': 'ₖ', 'r': 'ᵣ', 't': 'ₜ', 'p': 'ₚ', 's': 'ₛ', 'h': 'ₕ', 'l': 'ₗ' };
+  t = t.replace(/_\{([^{}]{1,12})\}|_([A-Za-z0-9])/g, function(m, a, b) {
+    var x = String(a || b).replace(/\s+/g, '');
+    return x.split('').every(function(ch) { return subm[ch]; }) ? x.split('').map(function(ch) { return subm[ch]; }).join('') : ' ' + x + ' ';
+  });
   return t.replace(/\\text\{([^{}]*)\}/g, '$1').replace(/\\[a-zA-Z]+/g, '').replace(/[{}]/g, '').replace(/\^\s*°/g, '°').replace(/[ \t]+/g, ' ').trim();
 }
 // the same, but only letters the PDF's built-in font can write (π → pi, √ → sqrt …)
 function pdfSafeText(s) {
   var t = texToReadable(s);
+  var subBack = '₀0₁1₂2₃3₄4₅5₆6₇7₈8₉9₊+₋-₌=₍(₎)ₐaₑeₒoₓxᵢiⱼjₙnₘmₖkᵣrₜtₚpₛsₕhₗl';
+  t = t.replace(/[₀-₎ₐₑₒₓᵢⱼₙₘₖᵣₜₚₛₕₗ]/g, function(ch) { var i = subBack.indexOf(ch); return i >= 0 ? subBack.charAt(i + 1) : ch; });
   var rep = { '√': 'sqrt', 'π': 'pi', 'θ': 'theta', 'α': 'alpha', 'β': 'beta', 'γ': 'gamma', '≠': '!=', '≤': '<=', '≥': '>=', '∞': 'inf', '⇒': '=>', '∴': 'so', '∠': 'angle ', '△': 'triangle ', '−': '-', '–': '-', '—': '-', '’': "'", '‘': "'", '“': '"', '”': '"', '⁰': '^0', '⁴': '^4', '⁵': '^5', '⁶': '^6', '⁷': '^7', '⁸': '^8', '⁹': '^9', 'ⁿ': '^n', '⁻': '-', '…': '...' };
   t = t.split('').map(function(ch) { return rep[ch] !== undefined ? rep[ch] : ch; }).join('');
   return t.replace(/[^\x20-\x7E\xA0-\xFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
@@ -17112,7 +17180,10 @@ async function hwBuildCheckedPdf(fileData, errors, qtable) {
   for (var ni = 0; ni < notes.length; ni++) {
     var N = notes[ni];
     try {
-      var nc = fbPenNoteCanvas(N.e, N.slip, N.VW * 0.40);
+      // ∑ a note with maths: drawn by KaTeX (fractions, √, x₁ … as on the screen); otherwise / if that fails: plain letters
+      var nc = null;
+      try { nc = await fbPenNoteKatex(N.e, N.slip, N.VW * 0.40); } catch (eK) { nc = null; }
+      if (!nc) nc = fbPenNoteCanvas(N.e, N.slip, N.VW * 0.40);
       if (!nc) continue;
       var png = await doc.embedPng(Uint8Array.from(atob(nc.toDataURL('image/png').split(',')[1]), function(c) { return c.charCodeAt(0); }));
       var bw = nc._w, bh = nc._h, mb2 = N.p.getMediaBox();
@@ -17127,6 +17198,37 @@ async function hwBuildCheckedPdf(fileData, errors, qtable) {
     } catch (eN) {}
   }
   return await doc.save({ useObjectStreams: true });
+}
+// ✍️∑ the same note card, but the maths drawn by KaTeX (into a picture with html2canvas, like the feedback pages).
+// null = no maths in the note, or it could not be drawn: then fbPenNoteCanvas (plain letters) is used.
+async function fbPenNoteKatex(e, slip, width) {
+  var topRaw = String(e.pen || e.title || '').trim(), okRaw = String(e.correct || '').trim();
+  if (!window.katex || !(fbHasTex(topRaw) || fbHasTex(okRaw))) return null;
+  if (topRaw.length > 260 || okRaw.length > 260) return null;
+  var h2c;
+  try { h2c = await withTimeout(loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas'), 20000); } catch (x) { return null; }
+  if (typeof h2c !== 'function') h2c = window.html2canvas;
+  if (typeof h2c !== 'function') return null;
+  var S = 3, fsPt = Math.max(8.5, Math.min(12.5, width / 19)), col = slip ? '#c2410c' : '#dc2626';
+  var FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", Arial, sans-serif';
+  var host = document.createElement('div');
+  host.style.cssText = 'position:fixed; left:-14000px; top:0; pointer-events:none;';
+  var d = document.createElement('div');
+  d.style.cssText = 'display:inline-block; max-width:' + Math.round(width) + 'px; box-sizing:border-box; font-family:' + FONT + '; font-size:' + fsPt + 'px; line-height:1.85; padding:' + (fsPt * 0.45).toFixed(1) + 'px; background:rgba(255,255,255,0.92); border:0.9px solid ' + col + '; overflow-wrap:break-word;';
+  d.innerHTML = '<div style="font-weight:700; color:' + col + ';">' + esc(String(e.tag || '!')) + (topRaw ? ' · ' + mxa(topRaw) : '') + '</div>' +
+    (okRaw ? '<div style="font-weight:600; color:#047857;">✔ ' + mxa(okRaw) + '</div>' : '');
+  host.appendChild(d); document.body.appendChild(host);
+  try {
+    renderMath(d);
+    if (!d.querySelector('.katex')) return null;                     // no maths after all: the plain card is fine
+    try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (x) {}
+    var cv = await withTimeout(h2c(d, { backgroundColor: null, scale: S, logging: false, useCORS: true }), 15000);
+    if (!cv || !cv.width || !cv.height) return null;
+    cv._w = cv.width / S; cv._h = cv.height / S;
+    if (cv._w > width) { cv._h = cv._h * width / cv._w; cv._w = width; }   // a long formula: made a little smaller
+    return cv;
+  } catch (x) { return null; }
+  finally { host.remove(); }
 }
 // ✍️ one note written on the student's page: "E1 · what is wrong" (red) and "✔ correct: …" (green), on a white card
 // width = the space on the page (PDF points); the picture is drawn 3× sharper. Returns the canvas (_w/_h = size on the page)
@@ -17524,7 +17626,7 @@ function openHwFeedbackView(phone) {
 // 📄 THE FEEDBACK PDF (teacher): ONE real PDF file per student — cover (name, ID) → question paper → the teacher's
 // comments & hints → ALL the student's handwritten pages, every mistake circled in red with the note written beside it.
 // Several students → all in one PDF, one after another. (The checked copy kept in Drive is used when it is up to date.)
-var CHK_V = 5;   // v5: the maths in the feedback pages drawn by KaTeX (matrices, fractions …)   // v4: correct questions show ✔ (not ✘) in the table, ✔ ticks and slip boxes on the pages
+var CHK_V = 6;   // v6: the red-pen notes on the pages and every feedback line drawn by KaTeX (no bare "frac", "x_1")   // v5: the maths in the feedback pages drawn by KaTeX (matrices, fractions …)   // v4: correct questions show ✔ (not ✘) in the table, ✔ ticks and slip boxes on the pages
 async function hwReportBytes(t, phone, f, sub) {
   if (f.chkId && (f.chkV || 1) >= CHK_V && (!sub || Number(f.chkOf || 0) >= Number(sub.uploadedAt || 0))) {
     try {

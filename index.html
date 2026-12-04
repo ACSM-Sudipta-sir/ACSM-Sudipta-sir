@@ -1761,11 +1761,29 @@ function newHwSubs(taskId) {
   var m = hwSeenMap();
   return hwSubsLive.filter(function(s) { return (!taskId || s.taskId === taskId) && Number(s.uploadedAt || 0) > Number(m[s.taskId] || m._base); });
 }
-// exams: "seen" is kept per exam — a copy stays NEW until the teacher opens that exam's results (or ✔ Seen)
+// exams: "seen" is kept per exam — a copy stays NEW until the teacher opens that exam's results (or ✔ Seen).
+// ☁️ kept in the cloud too (settings/seen → ex), so opening the results on the laptop clears the number on the phone.
 function examSeenMap() {
   var m = seenGet('acsm_seen_exam2');
   if (!m || !m._base) { m = { _base: examSeenAt() }; seenSet('acsm_seen_exam2', m); }
+  var c = cloud.seenEx;
+  if (c && typeof c === 'object') {
+    m = Object.assign({}, m);
+    Object.keys(c).forEach(function(k) { if (k !== '_base') m[k] = Math.max(Number(m[k] || 0), Number(c[k] || 0)); });
+    if (c._base) m._base = Number(c._base);                     // one starting point for every device
+  }
   return m;
+}
+// the cloud copy arrived / changed (teacher's portal only)
+function onSeenCloud(d) {
+  cloud.seenLoaded = true;
+  cloud.seenEx = (d && d.ex) || null;
+  if (!cloud.seenEx || !cloud.seenEx._base) {                   // the first time: this device's starting point is shared
+    try { FBAPI.saveSetting('seen', { ex: { _base: examSeenMap()._base } }); } catch (e) {}
+  }
+  updateWorkAlerts();
+  var bc = document.getElementById('admin-body-content');
+  if (bc && bc.querySelector('[data-tests-page]')) refreshExamCounts();
 }
 function subTimeMs(s) { return Number(s.submittedAtMs || s.sheetUploadedAt || 0) || Date.parse(s.submittedAt || s.date || '') || 0; }
 function newExamSubs(testId) {
@@ -1775,7 +1793,10 @@ function newExamSubs(testId) {
 function markHwSeen(taskId) { var m = hwSeenMap(); m[taskId] = Date.now(); seenSet('acsm_seen_hw', m); updateWorkAlerts(); }
 function markExamSeen(testId) {
   if (!testId) return;    // opening the Exams page alone does not clear the counts any more
-  var m = examSeenMap(); m[testId] = Date.now(); seenSet('acsm_seen_exam2', m); updateWorkAlerts();
+  var m = examSeenMap(), now = nowMs(); m[testId] = now; seenSet('acsm_seen_exam2', m);
+  // ☁️ the same mark for every device
+  try { var ex = {}; ex[testId] = now; cloud.seenEx = Object.assign({}, cloud.seenEx || {}, ex); FBAPI.saveSetting('seen', { ex: ex }); } catch (e) {}
+  updateWorkAlerts();
   var bc = document.getElementById('admin-body-content');
   if (bc && bc.querySelector('[data-tests-page]')) renderAdminTestsContent();
 }
@@ -1803,13 +1824,16 @@ function setMenuDot(btnId, n, title) {
 }
 function updateWorkAlerts() {
   if (cloud.role !== 'admin') return;
-  var hw = newHwSubs(), ex = newExamSubs();
-  // the red number on "Homework" = the copies still to check (new + corrected), once the feedback list is here
-  if (hwSubsLive && hwFbLive) { var st0 = hwCheckState(); hw = st0.neu.concat(st0.redo); }
+  // the red number on "Homework" = the copies still to check (new + corrected), from the cloud — the SAME on the phone
+  // and the laptop. Until the lists are here: no number at all (never a guess made from this device's own memory).
+  var hw = [], ex = newExamSubs();
+  if (!hwCache && !hwLoading && !window.__hwAutoLoad && cloud.ready && window.FBAPI) { window.__hwAutoLoad = true; loadHw(false); }   // the homework list is needed to count right (asked once)
+  var ready = !!(hwSubsLive && hwFbLive && hwCache);
+  if (ready) { var st0 = hwCheckState(); hw = st0.neu.concat(st0.redo); }
   setMenuDot('tab-btn-hw', hw.length, hw.length + ' homework / assignment copies to check');
   setMenuDot('tab-btn-tests', ex.length, ex.length + ' new exam results');
   // once after opening the portal: say what came in
-  if (!workAlertShown && cloud.ready && hwSubsLive && (hw.length || ex.length)) {
+  if (!workAlertShown && cloud.ready && ready && cloud.seenLoaded && (hw.length || ex.length)) {
     workAlertShown = true;
     setTimeout(function() {
       showToast('🔴 Waiting for you: ' + [hw.length ? hw.length + ' homework cop' + (hw.length === 1 ? 'y' : 'ies') + ' to check' : '', ex.length ? ex.length + ' new exam result' + (ex.length === 1 ? '' : 's') : ''].filter(Boolean).join(' • '), 'error');
@@ -1830,7 +1854,9 @@ window.onHwSubs = function(list) {
     fresh.slice(0, 3).forEach(function(s) {
       var t = (hwCache || []).find(function(x) { return x.id === s.taskId; }) || {};
       var again = before[s.taskId + '_' + s.studentId] !== undefined;
-      var msg = (s.studentName || s.studentId) + ' sent ' + (again ? 'a CORRECTED copy of' : '') + ' “' + (t.title || 'homework') + '” — please check it.';
+      var su = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || {};
+      var cls = su.studentClass || su.batch || s.cls || '';
+      var msg = (again ? '🔁 ' : '🆕 ') + (s.studentName || su.fullName || s.studentId) + (cls ? ' (' + cls + ')' : '') + ' sent ' + (again ? 'a CORRECTED copy of' : 'a new copy of') + ' “' + (t.title || 'homework') + '” — please check it.';
       showToast('📒 ' + msg, 'success');
       if (typeof sysNotify === 'function') sysNotify('📒 New copy to check', msg, 'hwsub-' + s.taskId + '-' + s.studentId, 'hw');
     });
@@ -1850,7 +1876,7 @@ function hwFbMetaApply(d) {
   Object.keys(m).forEach(function(k) {
     var v = m[k]; if (!v || !Array.isArray(v)) return;
     var i = k.lastIndexOf('|'); if (i < 1) return;
-    list.push({ taskId: k.slice(0, i), studentId: k.slice(i + 1), status: v[0] === 2 ? 'missing' : 'checked', checkedAt: Number(v[1] || 0), resubmit: !!v[2], wrongPdf: !!v[3] });
+    list.push({ taskId: k.slice(0, i), studentId: k.slice(i + 1), status: v[0] === 2 ? 'missing' : 'checked', checkedAt: Number(v[1] || 0), resubmit: !!v[2], wrongPdf: !!v[3], subAt: Number(v[4] || 0) });
   });
   var first = !hwFbLive;
   hwFbLive = list;
@@ -1862,7 +1888,14 @@ function hwFbMetaApply(d) {
   // once: the summary is made from the old feedback records (in the background, a minute after opening)
   if (!hwFbMetaFull && !hwFbBackfillAt) { hwFbBackfillAt = Date.now(); setTimeout(hwFbMetaBackfill, 60000); }
 }
-function hwFbMetaEntry(f) { return f && f.status ? [f.status === 'missing' ? 2 : 1, Number(f.checkedAt || 0), f.resubmit ? 1 : 0, f.wrongPdf ? 1 : 0] : null; }
+function hwFbMetaEntry(f) { return f && f.status ? [f.status === 'missing' ? 2 : 1, Number(f.checkedAt || 0), f.resubmit ? 1 : 0, f.wrongPdf ? 1 : 0, Number(f.subAt || 0)] : null; }
+// a feedback saved as a NEW check (checkedAt = just now): it remembers which upload of the copy it checked
+function hwFbStampSub(fb) {
+  if (!fb || !fb.taskId || !fb.studentId || !hwSubsLive) return;
+  if (!(Date.now() - Number(fb.checkedAt || 0) < 30 * 60000)) return;          // an old check saved again: keep what it had
+  var s = hwSubsLive.find(function(x) { return x.taskId === fb.taskId && x.studentId === fb.studentId; });
+  if (s && s.uploadedAt) fb.subAt = Number(s.uploadedAt);
+}
 // saved feedback → the summary (merge: only these entries change)
 function hwFbMetaPut(fbs, extra) {
   if (cloud.role !== 'admin' || !window.FBAPI) return;
@@ -1877,7 +1910,10 @@ function hwFbMetaPut(fbs, extra) {
     if (!window.FBAPI || FBAPI._fbMetaWrapped || !FBAPI.hwFeedbackSave) return;
     FBAPI._fbMetaWrapped = true;
     var save = FBAPI.hwFeedbackSave, del = FBAPI.hwFeedbackDelete;
-    FBAPI.hwFeedbackSave = function(fb) { return save(fb).then(function(r) { try { hwFbMetaPut([fb]); } catch (e) {} return r; }); };
+    FBAPI.hwFeedbackSave = function(fb) {
+      try { hwFbStampSub(fb); } catch (e) {}
+      return save(fb).then(function(r) { try { hwFbMetaPut([fb]); } catch (e) {} return r; });
+    };
     if (del) FBAPI.hwFeedbackDelete = function(id) {
       return del(id).then(function(r) {
         try { var s = String(id), i = s.lastIndexOf('_'); if (i > 0) { var m = {}; m[s.slice(0, i) + '|' + s.slice(i + 1)] = null; FBAPI.saveSetting('hwfbmeta', { m: m }); } } catch (e) {}
@@ -1896,20 +1932,35 @@ async function hwFbMetaBackfill() {
     hwFbMetaPut(all.filter(function(f) { return Number(f.checkedAt || 0) > since; }), { full: true });
   } catch (e) { hwFbBackfillAt = 0; }
 }
+// ✅ ONE rule for "is this copy still to check?" — the same on every page and on every device (phone, laptop):
+//   'neu'  = never checked •  'redo' = the student sent a corrected copy AFTER the check •  'done' = checked •  '' = nothing to do
+// A check remembers WHICH upload it checked (subAt = that copy's upload time, from the student's own clock), so a
+// phone whose clock is a few minutes ahead can no longer make a checked copy look "corrected" for ever.
+function hwCopyState(s, f) {
+  if (!s) return '';
+  var up = Number(s.uploadedAt || 0);
+  if (!f || f.status !== 'checked') {
+    if (f && f.status === 'missing' && !(up > Number(f.subAt || f.checkedAt || 0))) return '';
+    return 'neu';
+  }
+  return up > Number(f.subAt || f.checkedAt || 0) ? 'redo' : 'done';
+}
+// the copies still to check — counted EXACTLY like the homework page shows them: only homework that still exists,
+// and only students of that homework (active, right class / batch / board). A copy from a student who left or moved
+// class (never shown on the page) no longer keeps a number on the menu.
 function hwCheckState(taskId) {
   var out = { neu: [], redo: [], done: [] };
-  if (!hwSubsLive || !hwFbLive) return out;
-  var fb = {};
+  if (!hwSubsLive || !hwFbLive || !hwCache) return out;
+  var fb = {}, tasks = {}, users = {};
   hwFbLive.forEach(function(f) { fb[f.taskId + '_' + f.studentId] = f; });
-  var live = hwCache ? {} : null;
-  if (hwCache) hwCache.forEach(function(t) { live[t.id] = 1; });
+  hwCache.forEach(function(t) { tasks[t.id] = t; });
+  DB.get(K.U).forEach(function(u) { users[u.id] = u; });
   hwSubsLive.forEach(function(s) {
     if (taskId && s.taskId !== taskId) return;
-    if (live && !live[s.taskId]) return;                      // a deleted task
-    var f = fb[s.taskId + '_' + s.studentId], up = Number(s.uploadedAt || 0);
-    if (!f || f.status !== 'checked') { if (f && f.status === 'missing' && !(up > Number(f.checkedAt || 0))) return; out.neu.push(s); }
-    else if (up > Number(f.checkedAt || 0)) out.redo.push(s);
-    else out.done.push(s);
+    var t = tasks[s.taskId], u = users[s.studentId];
+    if (!t || !u || !isActiveStu(u) || !hwIsForStudent(t, u)) return;
+    var st = hwCopyState(s, fb[s.taskId + '_' + s.studentId]);
+    if (st) out[st].push(s);
   });
   return out;
 }
@@ -1919,10 +1970,35 @@ function hwCheckBannerHtml() {
   var st = hwCheckState();
   var n = st.neu.length + st.redo.length;
   if (!n) return '<div class="card" style="padding:10px 14px; border-left:4px solid #16a34a; color:#bbf7d0;">✅ <b>All homework copies are checked.</b> Nothing waiting.</div>';
-  return '<div class="card blink-live" style="padding:12px 14px; border:2px solid #dc2626; background:rgba(220,38,38,0.10);">' +
-    '<div style="font-weight:900; font-size:1.02rem;">📒 ' + n + ' homework cop' + (n === 1 ? 'y' : 'ies') + ' waiting for you to check</div>' +
-    '<div style="margin:4px 0 8px; font-size:0.86rem;">🆕 <b>' + st.neu.length + '</b> new (first time) &nbsp;•&nbsp; 🔁 <b>' + st.redo.length + '</b> corrected copies to check again</div>' +
-    '<button type="button" class="btn btn-red btn-sm" onclick="hwDetail=null; switchAdminTab(\'hw\')">📋 Open the list</button></div>';
+  // every copy by name: 🆕 new / 🔁 sent again after the check — which student, which class, which homework (tap = open it)
+  var tasks = {}, users = {};
+  (hwCache || []).forEach(function(t) { tasks[t.id] = t; });
+  DB.get(K.U).forEach(function(u) { users[u.id] = u; });
+  var line = function(s, kind) {
+    var t = tasks[s.taskId] || {}, u = users[s.studentId] || {}, kk = HW_KINDS[hwKind(t)] || { icon: '📒' };
+    return '<div onclick="hwOpenFromBanner(\'' + escA(s.taskId) + '\', \'' + kind + '\')" style="cursor:pointer; display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:6px 8px; margin:4px 0; border-radius:8px; background:rgba(15,23,42,0.55); font-size:0.86rem;">' +
+      (kind === 'redo' ? '<span class="badge" style="background:#ca8a04; color:#fff;">🔁 Sent again — check again</span>' : '<span class="badge" style="background:#dc2626; color:#fff;">🆕 New</span>') +
+      '<b>' + esc(u.fullName || s.studentName || s.studentId) + '</b>' +
+      '<span style="color:#fde68a;">' + esc(u.studentClass || u.batch || '') + (u.batchNo ? ' • ' + esc(u.batchNo) : '') + '</span>' +
+      '<span style="color:#cbd5e1;">' + kk.icon + ' ' + esc(t.title || 'Homework') + '</span>' +
+      '<span style="color:var(--text-muted); font-size:0.76rem; margin-left:auto;">' + (s.uploadedAt ? esc(fmtDateTime(s.uploadedAt)) : '') + ' ›</span></div>';
+  };
+  var byTime = function(a, b) { return Number(b.uploadedAt || 0) - Number(a.uploadedAt || 0); };
+  var redo = st.redo.slice().sort(byTime), neu = st.neu.slice().sort(byTime);
+  var MAX = 8, shownN = 0, list = '';
+  redo.concat(neu).forEach(function(s) { if (shownN < MAX) { list += line(s, redo.indexOf(s) !== -1 ? 'redo' : 'neu'); shownN++; } });
+  return '<div class="card" style="padding:12px 14px; border:2px solid #dc2626; background:rgba(220,38,38,0.10);">' +
+    '<div style="font-weight:900; font-size:1.02rem;" class="blink-live">📒 ' + n + ' homework cop' + (n === 1 ? 'y' : 'ies') + ' waiting for you to check</div>' +
+    '<div style="margin:4px 0 6px; font-size:0.86rem;">🆕 <b>' + st.neu.length + '</b> new (first time) &nbsp;•&nbsp; 🔁 <b>' + st.redo.length + '</b> sent again after your check</div>' +
+    list + (n > MAX ? '<div style="font-size:0.8rem; color:var(--text-muted); margin:2px 0 6px;">+ ' + (n - MAX) + ' more</div>' : '') +
+    '<button type="button" class="btn btn-red btn-sm" style="margin-top:6px;" onclick="hwDetail=null; switchAdminTab(\'hw\')">📋 Open the list</button></div>';
+}
+// a line of the banner: that homework opens, showing only the 🆕 new or the 🔁 sent-again copies
+function hwOpenFromBanner(taskId, view) {
+  hwDetail = null;
+  switchAdminTab('hw');
+  openHwDetail(taskId);
+  if (hwDetail && hwDetail.task && hwDetail.task.id === taskId) { hwDetail.view = view === 'redo' ? 'redo' : 'neu'; renderHwDetail(); }
 }
 // 🌙 the evening reminder (the portal open after 8 pm, once a day): "check them tonight"
 setInterval(function() {
@@ -2611,6 +2687,7 @@ window.onCloudData = function(name, arr, pending) {
 window.onCloudSetting = function(id, data, pending) {
   var d = data || {};
   if (id === 'hwfbmeta') { hwFbMetaApply(data); return; }
+  if (id === 'seen') { if (cloud.role === 'admin') onSeenCloud(data); return; }   // ☁️ what the teacher has seen (all devices)
   if (id === 'config') {
     cloud.cfgLoaded = true;
     Store.mem[K.PARTS] = d.partitions ? JSON.stringify(d.partitions) : null;
@@ -3856,7 +3933,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261205001451';
+var APP_BUILD = '20261205003755';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15581,7 +15658,7 @@ function hwNumsIn(s) {
   return out;
 }
 // a copy sent AFTER the earlier check = a redo copy
-function hwIsRedo(old, sub) { return !!(old && old.status === 'checked' && sub && Number(sub.uploadedAt || 0) > Number(old.checkedAt || 0)); }
+function hwIsRedo(old, sub) { return !!(old && old.status === 'checked' && sub && hwCopyState(sub, old) === 'redo'); }
 // what was already right in the earlier check: { keys: {"1":1,"5(a)":1}, nums: {1:1, …} (whole question right), labels: [...] }
 function hwDoneBefore(old, t) {
   var keys = {}, rowsBy = {};
@@ -16158,6 +16235,7 @@ function hwFreshTasks(list) {
   var fresh = list.slice().sort(function(a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
   if (hwCache && JSON.stringify(fresh) === JSON.stringify(hwCache)) return;
   hwCache = fresh;
+  updateWorkAlerts();
   // only the list page is drawn again (an open copy / marks being typed are never disturbed)
   if (currentAdminTab === 'hw' && !hwDetail && document.getElementById('row-editor-modal').classList.contains('hidden')) renderAdminHwContent();
 }
@@ -16185,6 +16263,7 @@ function loadHw(force) {
     showToast(e && e.code === 'app/slow' ? '🐢 The homework list did not come in 25 seconds — see the buttons on the page.' : 'Could not load homework' + (e && e.code === 'permission-denied' ? ' (publish the new Firestore rules).' : (e && e.code === 'resource-exhausted' ? ' — today\'s free Firebase limit is used up.' : '.')), 'error');
   }).then(function() {
     hwLoading = false;
+    if (cloud.role === 'admin') { updateWorkAlerts(); if (currentAdminTab === 'dash' && document.getElementById('row-editor-modal').classList.contains('hidden')) renderAdminDashContent(); }
     if (cloud.role === 'admin' && currentAdminTab === 'hw' && !hwDetail) renderAdminHwContent();
     if (cloud.role === 'student' && (studentTab === 'hw' || studentTab === 'home')) renderStudentDashContent(true);
     if (cloud.role === 'student') { announceChecked(); checkStudentMissLock(); }
@@ -16205,7 +16284,7 @@ function renderAdminHwContent() {
   var cards = list.map(function(t) {
     var n = hwStudentsOf(t).length;
     var cs = hwCheckState(t.id), known = !!(hwSubsLive && hwFbLive);
-    var nNew = known ? cs.neu.length : newHwSubs(t.id).length;
+    var nNew = cs.neu.length;      // (the same everywhere — no number from this device alone)
     return '<div class="card" style="border-left:4px solid ' + (cs.neu.length + cs.redo.length ? '#dc2626' : (hwOverdue(t) ? '#64748b' : '#22c55e')) + ';">' +
       '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:flex-start;">' +
         '<h3 style="margin:0 0 4px 0;">' + k.icon + ' ' + esc(t.title) + '</h3>' +
@@ -16388,7 +16467,7 @@ async function reloadHwDetail(selectNew) {
     hwDetail.fbLoading = false;
     // the "checked or not" summary is kept right for this homework
     var meta = {}; (hwFbLive || []).forEach(function(x) { if (x.taskId === tid0) meta[x.studentId] = x; });
-    var stale = r.feedback.filter(function(f) { var x = meta[f.studentId]; return !x || Number(x.checkedAt || 0) !== Number(f.checkedAt || 0) || (x.status === 'missing') !== (f.status === 'missing'); });
+    var stale = r.feedback.filter(function(f) { var x = meta[f.studentId]; return !x || Number(x.checkedAt || 0) !== Number(f.checkedAt || 0) || Number(x.subAt || 0) !== Number(f.subAt || 0) || (x.status === 'missing') !== (f.status === 'missing'); });
     if (stale.length) hwFbMetaPut(stale);
     if (selectNew) {
       hwDetail.sel = {};
@@ -16425,7 +16504,7 @@ function hwSelect(mode) {
 // not checked yet, or a corrected copy came after the check
 function hwNeedsCheck(p) {
   var f = hwDetail.fb[p], s = hwDetail.subs[p];
-  return !!s && (!f || f.status !== 'checked' || Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
+  return !!s && (!f || f.status !== 'checked' || hwCopyState(s, f) === 'redo');
 }
 function hwSelectedPhones() { return Object.keys(hwDetail.sel).filter(function(p) { return hwDetail.sel[p] && hwDetail.subs[p]; }); }
 // the sheets for the ZIP / AI prompt: the ticked ones — or, if none is ticked (e.g. all are checked already), every submitted sheet
@@ -16440,7 +16519,7 @@ function renderHwDetail() {
     var s = d.subs[u.id], f = d.fb[u.id];
     if (!s) return 'none';
     if (!f || f.status !== 'checked') return 'neu';
-    return Number(s.uploadedAt || 0) > Number(f.checkedAt || 0) ? 'redo' : 'done';
+    return hwCopyState(s, f) === 'redo' ? 'redo' : 'done';      // (the same rule as the menu number)
   };
   var cnt = { neu: 0, redo: 0, done: 0, none: 0 };
   stus.forEach(function(u) { cnt[stOf(u)]++; });
@@ -16456,7 +16535,7 @@ function renderHwDetail() {
       : (f.status === 'missing' && s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)) ? '<span class="badge" style="background:#dc2626; color:#fff;">🆕 sent late — to check</span>'
       : (f.status === 'missing' ? (f.reupload ? '<span style="color:#fcd34d;">🗑️ PDF deleted — waiting for the right one</span>' : '<span style="color:#fca5a5;">Remark given</span>')
         : (f.wrongPdf ? '<span class="badge" style="background:#7f1d1d; color:#fff;">❌ Wrong PDF — told to send the right one</span>' : '<span style="color:#86efac;">✔ Checked</span>') + (f.halfRule ? ' <span style="font-size:0.72rem; color:#fde68a;">✋ &lt; half tried</span>' : '') + (k.marks && f.marks !== null && f.marks !== undefined ? ' <b>' + f.marks + ' / ' + (t.maxMarks || '') + '</b>' : '') +
-          (s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0) ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (f.resubmit ? '<br><span style="font-size:0.72rem; color:#fde68a;">asked to correct</span>' : '')));
+          (hwCopyState(s, f) === 'redo' ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (f.resubmit ? '<br><span style="font-size:0.72rem; color:#fde68a;">asked to correct</span>' : '')));
     return '<tr>' +
       '<td><input type="checkbox" ' + (s ? '' : 'disabled') + ' ' + (d.sel[u.id] ? 'checked' : '') + ' onchange="hwDetail.sel[\'' + escA(u.id) + '\']=this.checked; renderHwDetail();"></td>' +
       '<td><b>' + esc(u.fullName) + '</b><br><span style="font-size:0.74rem; color:var(--text-muted);">' + esc(u.id) + '</span></td>' +
@@ -20567,6 +20646,8 @@ function startAdminListeners() {
   }, function (err) { report(err, "hwsubs"); }));
   // 📒 a tiny summary "which copy is checked" (instead of reading every big feedback record)
   watchSetting("hwfbmeta", true);
+  // ☁️ the exams the teacher has already looked at — shared by the phone and the laptop
+  watchSetting("seen", true);
   // 🚩 students' complaints about questions (live, for the red count)
   unsubs.push(onSnapshot(collection(db, "complaints"), function (snap) {
     const out = [];

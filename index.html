@@ -3933,7 +3933,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261205212837';
+var APP_BUILD = '20261205214618';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15736,7 +15736,22 @@ function missCfg() {
     // 'auto' = it opens by itself once the missed work is uploaded
     hwN: Math.max(1, Number(c.hwN) || 1), hwOpen: c.hwOpen === 'auto' ? 'auto' : 'teacher',
     redoBelow: c.redoBelow === undefined || c.redoBelow === null ? 70 : Math.max(0, Math.min(100, Number(c.redoBelow) || 0)),
-    redoDays: Math.max(1, Number(c.redoDays) || 3) };
+    redoDays: Math.max(1, Number(c.redoDays) || 3),
+    // 📋 all clear once the copies TOGETHER have this % of the questions done (right or nearly right); 0 = off (old rule)
+    doneAt: c.doneAt === undefined || c.doneAt === null ? 90 : Math.max(0, Math.min(100, Number(c.doneAt) || 0)) };
+}
+// 📋 how much of the homework is DONE, all copies together: a question counts once it is right or nearly right
+// (✔ ok / ≈ slip) in any copy — the redo merge carries the earlier copies' done questions into the newest table.
+// No question table → the % of the check.
+function hwCoverage(fb, t) {
+  if (!fb || fb.status !== 'checked') return null;
+  var rows = Array.isArray(fb.qtable) ? fb.qtable : [];
+  if (rows.length) {
+    var d = 0;
+    rows.forEach(function(r) { var v = fbVerdictOf(r.verdict); if (v === 'ok' || v === 'slip') d++; });
+    return Math.round(d / rows.length * 100);
+  }
+  return hwPct(fb, t);
 }
 // the warning that goes with a "not submitted" remark (only while the lock is ON)
 function missLockWarnText() {
@@ -15776,7 +15791,7 @@ function hwGrade(p) {
 function hwGradeBadge(f, t) {
   var p = hwPct(f, t), g = hwGrade(p);
   // students see only the word ("🏆 Outstanding"); the teacher also sees the %
-  return g ? '<span style="display:inline-block; margin-left:6px; padding:1px 10px; border-radius:999px; background:' + g.color + '; color:#fff; font-weight:800;">' + g.label + (cloud.role === 'admin' ? ' • ' + p + '%' : '') + '</span>' : '';
+  return g ? '<span style="display:inline-block; margin-left:6px; padding:1px 10px; border-radius:999px; background:' + g.color + '; color:#fff; font-weight:800;">' + g.label + (cloud.role === 'admin' ? ' • ' + p + '%' + (f && f.cover !== undefined && f.cover !== p ? ' • done ' + f.cover + '%' : '') : '') + '</span>' : '';
 }
 // 🔁 checking a REDO copy: the student sends only the questions that were wrong. The questions that were already
 // correct in the earlier check stay correct ("✔ correct in your first copy") — they are not "not attempted" — and the
@@ -15834,7 +15849,12 @@ function hwMergeRedo(fbNew, old, sub, t) {
   var db0 = hwDoneBefore(old, t || (hwDetail && hwDetail.task));
   var done = db0.keys;
   var keys = Object.keys(done);
-  if (!keys.length) return fbNew;
+  // 📋 nearly right (a small slip) in an earlier copy: the question is DONE for the coverage, even if this copy leaves it out
+  var near = {}, nearNums = {};
+  (old.nearQs || []).forEach(function(k) { if (!done[k]) near[k] = 1; });
+  (Array.isArray(old.qtable) ? old.qtable : []).forEach(function(r) { var k = hwQKey(r.q); if (fbVerdictOf(r.verdict) === 'slip' && !done[k]) near[k] = 1; });
+  Object.keys(near).forEach(function(k) { if (/^\d+$/.test(k)) nearNums[Number(k)] = 1; });
+  if (!keys.length && !Object.keys(near).length) return fbNew;
   // the lists never name a question that was already right ("Q1–Q20" ranges too), unless it is wrong now
   var wrongNow = {};
   (fbNew.qtable || []).forEach(function(r) { var v = fbVerdictOf(r.verdict); if (v === 'wrong' || v === 'slip') wrongNow[hwQKey(r.q)] = 1; });
@@ -15845,22 +15865,26 @@ function hwMergeRedo(fbNew, old, sub, t) {
   if (Array.isArray(fbNew.skipped)) fbNew.skipped = fbNew.skipped.map(function(s) {
     var ns = hwNumsIn(s);
     if (!ns.length) return s;
-    var left = ns.filter(function(n) { return !db0.nums[n]; });
+    var left = ns.filter(function(n) { return !db0.nums[n] && !nearNums[n]; });
     if (!left.length) return '';
     return left.length === ns.length ? s : hwNumsText(left.reduce(function(o, n) { o[n] = 1; return o; }, {}));
   }).filter(Boolean);
-  var rows = Array.isArray(fbNew.qtable) ? fbNew.qtable.slice() : [], have = {}, carried = 0;
+  var rows = Array.isArray(fbNew.qtable) ? fbNew.qtable.slice() : [], have = {}, carried = 0, filled = 0;
   rows = rows.map(function(r) {
     var k = hwQKey(r.q), n = hwQNumOf(r.q); have[k] = 1;
     var v = fbVerdictOf(r.verdict);
     if ((done[k] || (n && db0.nums[n])) && (v === 'skipped' || !r.verdict)) { carried++; return Object.assign({}, r, { verdict: 'ok', note: '✔ correct in your first copy', box: undefined, page: undefined }); }
+    if ((near[k] || (n && nearNums[n])) && (v === 'skipped' || !r.verdict)) { carried++; return Object.assign({}, r, { verdict: 'slip', note: '≈ nearly right in your first copy', box: undefined, page: undefined }); }
     return r;
   });
   // questions of the first copy that the redo did not mention at all
-  var oldRows = Array.isArray(old.qtable) && old.qtable.length ? old.qtable : keys.map(function(k) { return { q: /^\d/.test(k) ? 'Q' + k : k }; });
+  var oldRows = Array.isArray(old.qtable) && old.qtable.length ? old.qtable : keys.concat(Object.keys(near)).map(function(k) { return { q: /^\d/.test(k) ? 'Q' + k : k }; });
   oldRows.forEach(function(r) {
     var k = hwQKey(r.q);
     if (done[k] && !have[k]) { rows.push({ q: r.q, verdict: 'ok', note: '✔ correct in your first copy' }); have[k] = 1; carried++; }
+    else if (near[k] && !have[k]) { rows.push({ q: r.q, verdict: 'slip', note: '≈ nearly right in your first copy' }); have[k] = 1; carried++; }
+    // 📋 still not done and not sent again: it stays in the table, so the % / coverage count the WHOLE homework
+    else if (!have[k] && r.verdict) { var was = fbVerdictOf(r.verdict); rows.push({ q: r.q, verdict: was === 'wrong' ? 'wrong' : 'skipped', note: 'still not done' }); have[k] = 1; filled++; }
   });
   rows.forEach(function(r) { if (r.box === undefined) delete r.box; if (r.page === undefined) delete r.page; });
   // in question order
@@ -15870,8 +15894,12 @@ function hwMergeRedo(fbNew, old, sub, t) {
   keys.forEach(function(k) { allDone[k] = 1; });
   rows.forEach(function(r) { if (fbVerdictOf(r.verdict) === 'ok') allDone[hwQKey(r.q)] = 1; });
   fbNew.doneQs = Object.keys(allDone);
+  var allNear = {};
+  Object.keys(near).forEach(function(k) { if (!allDone[k]) allNear[k] = 1; });
+  rows.forEach(function(r) { var k = hwQKey(r.q); if (fbVerdictOf(r.verdict) === 'slip' && !allDone[k]) allNear[k] = 1; });
+  fbNew.nearQs = Object.keys(allNear);
   fbNew.redoRound = Number(old.redoRound || 0) + 1;
-  if (carried) {
+  if (carried || filled) {
     // the % of the WHOLE homework (the AI's own % would count only the redo copy)
     var s = 0; rows.forEach(function(r) { var v = fbVerdictOf(r.verdict); s += v === 'ok' ? 1 : (v === 'slip' ? 0.5 : 0); });
     fbNew.pct = Math.round(s / rows.length * 100);
@@ -15944,7 +15972,18 @@ function hwApplyRedoRule(fb, t) {
   var p = hwPct(fb, t);
   if (p !== null) fb.pct = p;
   var c = missCfg();
-  // the teacher's rule: a student sends a copy at most TWICE. Once the second copy (the fixed work) is checked —
+  // 📋 the teacher's coverage rule: the first copy + the fixed copies TOGETHER. Once 90% (the teacher's %) of the
+  // questions are done → all clear: no "submit again" message, no lock. Below it (e.g. only 50% done after two
+  // copies) → the student must do the rest and submit again, otherwise the portal locks (the miss rule).
+  var cov = hwCoverage(fb, t);
+  if (cov !== null) fb.cover = cov; else delete fb.cover;
+  if (fb.status === 'checked' && c.doneAt > 0 && cov !== null) {
+    if (cov >= c.doneAt) { fb.resubmit = false; fb.redoAuto = false; fb.allClear = true; fb.needMore = false; return fb; }
+    fb.resubmit = true; fb.redoAuto = true; fb.allClear = false; fb.needMore = true;
+    return fb;
+  }
+  fb.needMore = false;
+  // (coverage rule off) the old rule: a student sends a copy at most TWICE. Once the second copy (the fixed work) is checked —
   // or 95% and more is right — there is nothing more to send: "✅ All clear — nothing pending".
   if (fb.status === 'checked' && (Number(fb.redoRound || 0) >= 1 || (p !== null && p >= 95))) {
     fb.resubmit = false; fb.redoAuto = false; fb.allClear = true;
@@ -16250,7 +16289,9 @@ function openMissRuleSetting() {
     '<div class="card" style="margin-bottom:12px;"><b>2. Grade remark on checked homework</b>' +
       '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">🌟 <b>Excellent</b> = 100% • 👍 <b>Good</b> = 70% or more • 📘 <b>Average</b> = below 70% (gets the hints). The student sees it on the checked copy.</p>' +
       '<label class="label">Must correct &amp; submit again when below (%) — 0 = never</label><input type="number" id="mr-redo" class="input" min="0" max="100" value="' + c.redoBelow + '">' +
-      '<p style="font-size:0.78rem; color:var(--text-muted); margin:0;">E.g. half done (50%) → the student gets the hints for the other half and has to submit the corrected work again.</p></div>' +
+      '<p style="font-size:0.78rem; color:var(--text-muted); margin:0;">E.g. half done (50%) → the student gets the hints for the other half and has to submit the corrected work again.</p>' +
+      '<label class="label" style="margin-top:10px;">📋 All clear when the copies TOGETHER have this % of the questions done (right or nearly right) — 0 = off</label><input type="number" id="mr-done" class="input" min="0" max="100" value="' + c.doneAt + '">' +
+      '<p style="font-size:0.78rem; color:var(--text-muted); margin:0;">The first copy and the fixed copies are counted together. E.g. 90: 90% or more done → no more “submit again” message and no lock. Below it (e.g. only 50% done after two copies) → the student is told to submit again, otherwise the portal locks. When this is ON it decides instead of the % above.</p></div>' +
     '<div class="card" style="margin-bottom:12px;"><b>3. 💳 Fee lock</b>' +
       '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">When the fee is due for these many months in a row, the student can log in but <b>only the 💳 Fees page opens</b> (with the message “pay your fees, then your portal opens”). It opens by itself as soon as you record the payment. A month is due after its due day.</p>' +
       '<label class="col-pill" style="cursor:pointer; display:inline-flex; margin-bottom:8px;"><input type="checkbox" id="fr-on"' + (fc.on ? ' checked' : '') + '> Switch the fee lock ON</label>' +
@@ -16288,6 +16329,7 @@ function saveMissRule() {
     hwOpen: document.getElementById('mr-open').value === 'auto' ? 'auto' : 'teacher',
     redoDays: Math.max(1, Math.min(30, Number(document.getElementById('mr-days').value) || 3)),
     redoBelow: Math.max(0, Math.min(100, Number(document.getElementById('mr-redo').value) || 0)),
+    doneAt: (function() { var e = document.getElementById('mr-done'); return e ? Math.max(0, Math.min(100, Number(e.value) || 0)) : (old.doneAt === undefined ? 90 : old.doneAt); })(),
     since: on ? (old.on && old.since ? old.since : Date.now()) : 0,   // counting starts when it is switched on
     fee: {
       on: !!document.getElementById('fr-on').checked,
@@ -17078,7 +17120,7 @@ function hwFeedbackHtml(f, t) {
   var groups = hwFeedbackGroups(f);
   return '<div class="fb-card">' +
     '<div class="fb-head">✅ Checked by your teacher' + (k.marks && f.marks !== null && f.marks !== undefined ? ' <span class="fb-marks">' + f.marks + ' / ' + (f.maxMarks || t.maxMarks) + '</span>' : '') + hwGradeBadge(f, t) + '</div>' +
-    (f.redoAuto && f.resubmit ? '<div style="margin:6px 0; padding:8px 10px; border-radius:8px; background:rgba(217,119,6,0.15); border:1px solid #d97706; color:#fde68a; font-size:0.86rem;">✏️ <b>A good start!</b> Use the hints below, fix the rest and <b>send your fixed work</b> within ' + missCfg().redoDays + ' day(s)' + (missCfg().on ? ' — otherwise it counts as not done' : '') + '.</div>' : '') +
+    (f.redoAuto && f.resubmit ? '<div style="margin:6px 0; padding:8px 10px; border-radius:8px; background:rgba(217,119,6,0.15); border:1px solid #d97706; color:#fde68a; font-size:0.86rem;">✏️ <b>' + (f.needMore && f.cover !== undefined ? 'You have done ' + f.cover + '% of the questions.' : 'A good start!') + '</b> Use the hints below, fix the rest and <b>send your fixed work</b> within ' + missCfg().redoDays + ' day(s)' + (missCfg().on ? ' — otherwise your portal will be locked' : '') + '.</div>' : '') +
     (f.remark ? '<div class="fb-remark">💬 ' + mxa(f.remark) + '</div>' : '') +
     (f.summary ? '<div class="fb-summary">' + mxa(f.summary) + '</div>' : '') +
     fbDetailHtml(f) +
@@ -18233,7 +18275,7 @@ function hwCheckJson() {
       return '<tr><td><b>' + esc(byId[f.studentId].fullName) + '</b>' + (d.fb[f.studentId] ? '<br><span style="font-size:0.7rem; color:#fcd34d;">replaces old feedback</span>' : '') +
         (f.wrongPdf ? '<br><span style="font-size:0.74rem; color:#fca5a5; font-weight:800;">❌ WRONG PDF (not this homework) — no hints, the student must send the right one' + (f._wrongN >= 2 ? ' • 🔒 ' + f._wrongN + 'nd time: the login will be LOCKED on save' : ' • warned (1st time)') + '</span>' : '') +
         (f.halfRule ? '<br><span style="font-size:0.72rem; color:#fde68a;">✋ fewer than half tried — no hints for the questions not tried</span>' : '') +
-        (f.mergedFrom ? '<br><span style="font-size:0.72rem; color:#6ee7b7;">🔁 redo copy: ' + f.mergedFrom + ' question(s) already correct in the first copy kept ✔ • whole work ' + f.pct + '%' + (f.resubmit ? ' — redo still needed' : ' — no more redo') + '</span>' : '') + '</td>' +
+        (f.mergedFrom ? '<br><span style="font-size:0.72rem; color:#6ee7b7;">🔁 redo copy: ' + f.mergedFrom + ' question(s) already correct in the first copy kept ✔ • whole work ' + f.pct + '%' + (f.resubmit ? ' — redo still needed' : ' — no more redo') + '</span>' : '') + (f.cover !== undefined ? '<br><span style="font-size:0.72rem; color:' + (f.needMore ? '#fca5a5' : '#86efac') + ';">📋 Done (all copies together): ' + f.cover + '%' + (f.needMore ? ' — must submit again' : ' — all clear') + '</span>' : '') + '</td>' +
         (k.marks ? '<td>' + (f.marks === null ? '—' : f.marks + ' / ' + t.maxMarks) + '</td>' : '') +
         '<td style="font-size:0.8rem;">' + esc(f.remark) + (f._gone && f._gone.length ? '<div style="color:#fcd34d; font-size:0.74rem; margin-top:3px;">🛡 Removed — not in this task: ' + esc(f._gone.join(', ')) + '</div>' : '') + '</td><td style="font-size:0.78rem;">' + ((f.errors || []).length ? (f.errors.length + ' errors (' + f.errors.filter(function(e) { return e.page && e.box; }).length + ' with a box) • ') : '') + ((f.qtable || []).length ? f.qtable.length + ' Qs • ' : '') + f.mistakes.length + ' mistakes • ' + f.missed.length + ' missed • ' + f.hints.length + ' hints</td></tr>';
     }).join('') + '</tbody></table></div>' +
@@ -18429,13 +18471,13 @@ function renderStudentHwHtml(u) {
         // 📄 the same report the teacher gets: feedback + the student's own pages with the mistakes marked
         stuCheckedCopyHtml(t, f, s) +
         '<button type="button" class="btn btn-blue btn-sm" style="margin-top:8px;" onclick="studentHwReport(\'' + escA(t.id) + '\')">📄 Download full report (feedback' + (f.chkId || f.pgKey ? ' + your checked copy' : '') + ')</button>' +
-      (redoAsk && !redone ? '<div class="blink-live" style="margin-top:8px; background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; color:#fde68a;"><b>✏️ Fix these mistakes and send your work again.</b><div style="font-size:0.84rem; margin:2px 0 8px 0;">Use the hints above. Do ONLY the questions that were wrong or left out, then send those pages. The questions you got right are already counted — do not send them again.</div><button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send my fixed work</button></div>' : '') +
+      (redoAsk && !redone ? '<div class="blink-live" style="margin-top:8px; background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; color:#fde68a;"><b>✏️ Fix these mistakes and send your work again.</b>' + (f.needMore && f.cover !== undefined ? '<div style="font-size:0.88rem; margin:4px 0 2px 0; color:#fff;">📋 Done so far (all your copies together): <b>' + f.cover + '%</b> of the questions. Do the rest — when <b>' + missCfg().doneAt + '%</b> is done, you need not send it again.</div>' : '') + '<div style="font-size:0.84rem; margin:2px 0 8px 0;">Use the hints above. Do ONLY the questions that were wrong or left out, then send those pages. The questions you got right are already counted — do not send them again.</div>' + (f.needMore && missCfg().on ? '<div style="font-size:0.84rem; font-weight:800; color:#fca5a5; margin:0 0 8px 0;">⚠️ You must submit this homework within ' + missCfg().redoDays + ' day(s) — otherwise your portal will be LOCKED.</div>' : '') + '<button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send my fixed work</button></div>' : '') +
       (redone ? '<div style="margin-top:8px; color:#86efac; font-size:0.86rem;">📤 Your fixed work was sent on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' : '') +
       // ✅ nothing more to send (the fixed work is checked, or 95% and more is right)
       (!f.resubmit && !redone ? (function() {
         var p = hwPct(f, t), rest = p !== null && p < 100;
         return '<div style="margin-top:8px; padding:10px 12px; border-radius:10px; background:rgba(22,163,74,0.14); border:1px solid #16a34a; color:#bbf7d0;">' +
-          '<b style="font-size:1rem;">✅ All clear — nothing pending.</b>' +
+          '<b style="font-size:1rem;">✅ All clear — nothing pending.</b>' + (f.cover !== undefined && f.cover < 100 ? '<div style="font-size:0.84rem; margin-top:3px;">📋 ' + f.cover + '% of the questions done (all your copies together).</div>' : '') +
           (rest ? '<div style="font-size:0.84rem; margin-top:3px;">Well done! Practise the question(s) that are still not right by yourself next time. You do not need to send this work again.</div>'
                 : '<div style="font-size:0.84rem; margin-top:3px;">Everything is done. You do not need to send this work again.</div>') + '</div>';
       })() : '');

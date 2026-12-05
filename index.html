@@ -3933,7 +3933,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261205005027';
+var APP_BUILD = '20261205212837';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -9963,6 +9963,31 @@ function updateChatBadges() {
   var b = document.getElementById('nav-chat-badge');
   if (b) { var n = cloud.role === 'admin' ? chatUnreadAdmin() : 0; b.textContent = n > 9 ? '9+' : String(n); b.classList.toggle('hidden', !n); }
 }
+// a chat message → HTML whose maths KaTeX draws (renderMath runs on the thread afterwards):
+//  - Markdown from the AI (**bold**, # headings, `code`) becomes plain bold text, never stars / hashes
+//  - a \[ … \] / \( … \) / $$ … $$ block over several lines is kept as one formula
+//  - bare LaTeX (\frac{1}{2}, x_1, \sqrt{3}) is wrapped as whole formulas, line by line (lines stay lines)
+//  - a line with a web link is left as it is (no "maths" inside a link)
+function chatMathHtml(text) {
+  var s = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+  s = s.replace(/\\\\(?=[()\[\]])/g, '\\');                                   // "\\(" written by the AI → "\("
+  s = s.replace(/```[a-zA-Z]*\n?([\s\S]*?)```/g, '$1').replace(/`([^`\n]+)`/g, '$1');
+  s = s.replace(/\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$/g, function(m) { return m.replace(/\s*\n\s*/g, ' '); });
+  // a bare \begin{…} … \end{…} block (matrix, cases …) is one display formula
+  s = s.replace(/(^|[^(\[$])(\\begin\{([a-zA-Z*]+)\}[\s\S]*?\\end\{\3\})/g, function(m, pre, blk) { return pre + '\\[' + blk.replace(/\s*\n\s*/g, ' ') + '\\]'; });
+  return s.split('\n').map(function(line) {
+    var h = line.replace(/^\s{0,3}#{1,6}\s+(.+)$/, '**$1**');
+    if (/https?:\/\/|www\./i.test(h)) return esc(h);
+    // **bold** → <b>bold</b> (mxTags lets <b> through); a single * stays (it may be maths: a * b)
+    h = h.replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>').replace(/^(\s*)[*•]\s+/, '$1• ');
+    return mxa(h);
+  }).join('\n');
+}
+// a chat message as short plain text (lists, toasts): maths as readable symbols, never \frac or x_1
+function chatPlainText(text) {
+  var s = String(text == null ? '' : text).replace(/\*\*([^*\n]+?)\*\*/g, '$1');
+  try { return texToReadable(s); } catch (e) { return s; }
+}
 function chatScrollEnd() { var t = document.getElementById('chat-thread'); if (t) t.scrollTop = t.scrollHeight; }
 function chatThreadHtml(list, mine) {
   if (!list.length) return '<p style="color:var(--text-muted); margin:auto; text-align:center; font-size:0.85rem;">No messages yet. Say hello 👋</p>';
@@ -9983,7 +10008,7 @@ function chatThreadHtml(list, mine) {
         '<button type="button" class="btn btn-green btn-xs" onclick="chatUnderstood(true)">✅ Understood</button>' +
         '<button type="button" class="btn btn-red btn-xs" onclick="chatUnderstood(false)">❌ Not understood</button>' +
         '<button type="button" class="btn btn-slate btn-xs" onclick="askAiHint(\'next\')">💡 One more hint</button></div>' : '';
-    return sep + '<div class="chat-msg ' + (m.from === mine ? 'me' : 'them') + (ai ? ' ai' : '') + '">' + tag + img + esc(m.text) + ask +
+    return sep + '<div class="chat-msg ' + (m.from === mine ? 'me' : 'them') + (ai ? ' ai' : '') + '">' + tag + img + chatMathHtml(m.text) + ask +
       '<span class="t">' + d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) + (m.from === 'student' && mine === 'student' ? (m.seenByTeacher ? ' ✓✓' : ' ✓') : '') + '</span></div>';
   }).join('') + (aiThinking && mine === 'student' ? '<div class="chat-msg them ai"><span style="display:block; font-size:0.7rem; font-weight:800; color:#c4b5fd; margin-bottom:3px;">🎓 ' + esc(stuAiCfg().sirName) + '\'s Assistant</span><span class="typing-dots"><i></i><i></i><i></i></span></div>' : '');
 }
@@ -10017,7 +10042,7 @@ function renderAdminChatContent() {
   var people = order.map(function(id) {
     var u = byId[id] || { id: id, fullName: (conv[id] || {}).name || id }, n = chatUnreadAdmin(id), last = conv[id] ? conv[id].last : null;
     return '<button type="button" class="chat-person' + (id === chatSel ? ' current' : '') + '" onclick="openChatWith(\'' + escA(id) + '\')">' + sdAvatarHtml(u, 'mini-avatar') +
-      '<span style="flex:1; min-width:0;"><b>' + esc(u.fullName) + '</b><br><span style="font-size:0.72rem; color:var(--text-muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + (last ? (last.from === 'teacher' ? 'You: ' : '') + esc(last.text) : esc(u.studentClass || '')) + '</span></span>' +
+      '<span style="flex:1; min-width:0;"><b>' + esc(u.fullName) + '</b><br><span style="font-size:0.72rem; color:var(--text-muted); display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + (last ? (last.from === 'teacher' ? 'You: ' : '') + esc(chatPlainText(last.text)) : esc(u.studentClass || '')) + '</span></span>' +
       (n ? '<span class="badge" style="background:#dc2626; color:#fff;">' + n + '</span>' : '') + '</button>';
   }).join('') || '<p style="color:var(--text-muted); font-size:0.84rem;">No messages yet.</p>';
   var su = byId[chatSel];
@@ -10140,7 +10165,7 @@ function aiHintSystem(c) {
     '1. NEVER give the full solution and NEVER give the final answer, even if the student asks, begs or says it is urgent. Give hints only.\n' +
     '2. Give 2 to 5 short numbered hints: which concept / formula / theorem to use, how to start, and what to do next. You may show at most the first step.\n' +
     '3. If the student asks for another hint, give the NEXT small step only — still not the answer.\n' +
-    '4. Write mathematics in LaTeX: \\( ... \\) inline and \\[ ... \\] for display.\n' +
+    '4. MATHS FORMAT (the app draws it with KaTeX): put EVERY formula, symbol, variable, number with a power / index, fraction, root, limit, integral or equation inside \\( ... \\) (inline) or \\[ ... \\] (on its own line), e.g. \\( x_1 + x_2 = \\frac{5}{2} \\), \\( \\sqrt{3} \\), \\[ \\int_0^1 x^2\\,dx \\]. Never write a LaTeX command (\\frac, \\sqrt, \\alpha …), _ or ^ outside \\( \\) / \\[ \\]. Use single backslashes. Do not use Markdown: no ** **, no #, no backticks, no code blocks — plain text with numbered hints.\n' +
     '5. Reply in the language the student used (Bengali, English or a mix). Keep it short, warm and encouraging.\n' +
     '6. If the question or the photo is unclear, ask the student to type the question or send a clearer photo.\n' +
     '7. Help only with studies (mathematics and school subjects). For anything else say politely that you can only help with studies.\n' +
@@ -10483,9 +10508,9 @@ window.onChatData = function(list) {
     chatMsgs.forEach(function(m) {
       if (old[m.id]) return;
       if (cloud.role === 'admin' && m.needSir) showToast('❗ ' + esc(m.name || m.studentId) + ' did not understand the AI hint — please help in 💬 Chat.', 'error');
-      else if (cloud.role === 'admin' && m.from === 'student' && !(currentAdminTab === 'chat' && chatSel === m.studentId)) showToast('💬 ' + esc(m.name || m.studentId) + ': ' + esc(String(m.text || '📷 photo').slice(0, 70)), 'success');
+      else if (cloud.role === 'admin' && m.from === 'student' && !(currentAdminTab === 'chat' && chatSel === m.studentId)) showToast('💬 ' + esc(m.name || m.studentId) + ': ' + esc(chatPlainText(m.text || '📷 photo').slice(0, 70)), 'success');
       if (cloud.role === 'admin' && m.from === 'student') sysNotify('💬 ' + (m.name || m.studentId), String(m.text || '📷 photo').slice(0, 140), 'chat-' + m.studentId, 'chat');
-      if (cloud.role === 'student' && m.from === 'teacher' && studentTab !== 'chat') showToast('💬 Teacher: ' + esc(String(m.text || '').slice(0, 70)), 'success');
+      if (cloud.role === 'student' && m.from === 'teacher' && studentTab !== 'chat') showToast('💬 Teacher: ' + esc(chatPlainText(m.text || '').slice(0, 70)), 'success');
       if (cloud.role === 'student' && m.from === 'teacher') sysNotify('💬 Message from your teacher', String(m.text || '📷 photo').slice(0, 140), 'chat-teacher', 'chat');
     });
   }

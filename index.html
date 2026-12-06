@@ -3946,7 +3946,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261206120351';
+var APP_BUILD = '20261206193801';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -21329,6 +21329,17 @@ function deviceFp() {
     return "fp" + (h1 >>> 0).toString(36) + (h2 >>> 0).toString(36);
   } catch (e) { return ""; }
 }
+// a looser fingerprint (no pixel ratio / memory / cores — those change with browser zoom, "desktop site", display size)
+function deviceFp2() {
+  try {
+    const s = window.screen || {}, a = Math.max(s.width || 0, s.height || 0), b = Math.min(s.width || 0, s.height || 0);
+    let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    const raw = [deviceLabel(), Math.round(a / 40), Math.round(b / 40), navigator.platform || "", tz].join("|");
+    let h = 5381;
+    for (let i = 0; i < raw.length; i++) h = ((h * 33) ^ raw.charCodeAt(i)) >>> 0;
+    return "g" + h.toString(36);
+  } catch (e) { return ""; }
+}
 function deviceLabel() {
   const ua = navigator.userAgent || "";
   const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad|iPod/i.test(ua) ? "iPhone/iPad" : /Windows/i.test(ua) ? "Windows" : /Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "Device";
@@ -21431,6 +21442,11 @@ async function resolveUser(user) {
         // the fingerprint changed (a phone setting: display size, language …) but it is the SAME phone model + browser
         // ("Android — Samsung Galaxy A14 (SM-A145F) · Chrome"): recognised too
         if (!match.length && / — /.test(lbl)) match = devs.filter(function (d) { return d.label === lbl; });
+        // 🛟 the same phone / computer but its fingerprint changed again and again (browser zoom, "desktop site", display size,
+        // a browser that hides the phone model): the looser fingerprint, then the SAME readable name, takes the place
+        const fp2 = deviceFp2();
+        if (!match.length && fp2) match = devs.filter(function (d) { return d.fp2 && d.fp2 === fp2; });
+        if (!match.length) match = devs.filter(function (d) { return d.label && (d.label === lbl || d.label === lblRaw); });
         if (match.length > 1) {
           const seen0 = (lg && lg.seen) || {};
           match.sort(function (a, b) { return Number(seen0[a.id] || a.boundAt || 0) - Number(seen0[b.id] || b.boundAt || 0); });
@@ -21438,7 +21454,7 @@ async function resolveUser(user) {
         }
         if (match.length === 1) {
           const old = match[0];
-          const list = devs.map(function (d) { return d === old ? Object.assign({}, d, { id: dev, fp: fp, label: lbl, relinkedAt: now, oldId: d.id }) : d; });
+          const list = devs.map(function (d) { return d === old ? Object.assign({}, d, { id: dev, fp: fp, fp2: deviceFp2(), label: lbl, relinkedAt: now, oldId: d.id }) : d; });
           try {
             await setDoc(doc(db, "logins", phone), { devices: list, deviceId: list[0].id, deviceLabel: list[0].label || "", pendingDevice: null }, { merge: true });
             devs = list; known = true;
@@ -21448,7 +21464,7 @@ async function resolveUser(user) {
       // ✅ a free device place (e.g. 1 of 2 used): the device is added AT ONCE — no code, no request to the
       // teacher. Only a device beyond the allowed number has to wait for the teacher.
       if (devs.length && !known && devs.length < maxDev) {
-        const list = devs.concat([{ id: dev, label: lbl, fp: fp, boundAt: now, ip: "", auto: true }]);
+        const list = devs.concat([{ id: dev, label: lbl, fp: fp, fp2: deviceFp2(), boundAt: now, ip: "", auto: true }]);
         try {
           await setDoc(doc(db, "logins", phone), { devices: list, pendingDevice: null }, { merge: true });
           devs = list; known = true;
@@ -21459,7 +21475,7 @@ async function resolveUser(user) {
       if (devs.length && !known && devAuto) {
         const seen1 = (lg && lg.seen) || {};
         const oldest = devs.slice().sort(function (a, b) { return Number(seen1[a.id] || a.boundAt || 0) - Number(seen1[b.id] || b.boundAt || 0); })[0];
-        const list = devs.map(function (d) { return d === oldest ? { id: dev, label: lbl, fp: fp, boundAt: now, ip: "", auto: true, replaced: oldest.label || "" } : d; });
+        const list = devs.map(function (d) { return d === oldest ? { id: dev, label: lbl, fp: fp, fp2: deviceFp2(), boundAt: now, ip: "", auto: true, replaced: oldest.label || "" } : d; });
         try {
           const tries = (Array.isArray(lg && lg.tries) ? lg.tries : []).concat([{ label: lbl, at: now, ip: "", replaced: oldest.label || "device" }]).slice(-15);
           await setDoc(doc(db, "logins", phone), { devices: list, deviceId: list[0].id, deviceLabel: list[0].label || "", pendingDevice: null, tries: tries }, { merge: true });
@@ -21484,13 +21500,13 @@ async function resolveUser(user) {
       const first = !devs.length;
       const upd = { lastLoginAt: now, lastDev: dev, seen: {} };
       upd.seen[dev] = now;
-      if (first) Object.assign(upd, { phone: phone, devices: [{ id: dev, label: lbl, fp: fp, boundAt: now, ip: "" }], deviceId: dev, deviceLabel: lbl, boundAt: now, pendingDevice: null });
+      if (first) Object.assign(upd, { phone: phone, devices: [{ id: dev, label: lbl, fp: fp, fp2: deviceFp2(), boundAt: now, ip: "" }], deviceId: dev, deviceLabel: lbl, boundAt: now, pendingDevice: null });
       else {
         // the fingerprint is kept with this device, so it is recognised again if its id is ever erased
         const me = devs.find(function (d) { return d.id === dev; });
         // … and its readable phone name (older entries said only "Android (K) · Chrome")
-        if (!Array.isArray(lg.devices) || (me && ((fp && me.fp !== fp) || (lbl && me.label !== lbl))))
-          upd.devices = devs.map(function (d) { return d.id === dev ? Object.assign({}, d, fp ? { fp: fp } : {}, lbl ? { label: lbl } : {}) : d; });
+        if (!Array.isArray(lg.devices) || (me && ((fp && me.fp !== fp) || (lbl && me.label !== lbl) || me.fp2 !== deviceFp2())))
+          upd.devices = devs.map(function (d) { return d.id === dev ? Object.assign({}, d, fp ? { fp: fp, fp2: deviceFp2() } : {}, lbl ? { label: lbl } : {}) : d; });
       }
       try { await setDoc(doc(db, "logins", phone), upd, { merge: true }); } catch (e) {}
       lsSet(STU_OK_KEY, okMark);

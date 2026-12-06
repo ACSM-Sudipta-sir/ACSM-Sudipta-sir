@@ -3946,7 +3946,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261206113910';
+var APP_BUILD = '20261206115623';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -14073,6 +14073,81 @@ function toLocalInput(ms) {
   return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
 }
 function fromLocalInput(s) { var t = new Date(s).getTime(); return isNaN(t) ? 0 : t; }
+
+/* ===== Day / Month / Year date picker everywhere =====
+   Every <input type="date | datetime-local | month"> is swapped for Day - Month - Year (and Hour : Minute) boxes.
+   The input itself stays (hidden) and keeps the same value format (YYYY-MM-DD, YYYY-MM-DDTHH:mm, YYYY-MM),
+   so every reader / saver in the app works unchanged. */
+(function() {
+  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var nd = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  function p2(n) { return (n < 10 ? '0' : '') + n; }
+  function sel(cls, ph, opts, w) {
+    var s = document.createElement('select');
+    s.className = 'input dmy-' + cls;
+    s.style.cssText = 'margin:0;padding:8px 4px;width:auto;flex:' + (w || 1) + ' 1 0;min-width:0;';
+    s.innerHTML = '<option value="">' + ph + '</option>' + opts.map(function(o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('');
+    return s;
+  }
+  function build(inp) {
+    if (inp._dmy) return;
+    var kind = inp.type; if (kind !== 'date' && kind !== 'datetime-local' && kind !== 'month') return;
+    inp._dmy = kind;
+    var wrap = document.createElement('div');
+    wrap.className = 'dmy-wrap';
+    wrap.style.cssText = 'display:flex;gap:4px;align-items:center;flex-wrap:nowrap;max-width:100%;';
+    var yNow = new Date().getFullYear(), yrs = [];
+    for (var y = yNow - 3; y <= yNow + 6; y++) yrs.push([y, y]);
+    var dS = kind === 'month' ? null : sel('d', 'Day', Array.apply(null, Array(31)).map(function(_, i) { return [i + 1, p2(i + 1)]; }));
+    var mS = sel('m', 'Month', MON.map(function(m, i) { return [i + 1, m]; }), 1.3);
+    var yS = sel('y', 'Year', yrs, 1.2);
+    var hS = null, nS = null;
+    if (kind === 'datetime-local') {
+      hS = sel('h', 'HH', Array.apply(null, Array(24)).map(function(_, i) { return [i, p2(i)]; }));
+      nS = sel('n', 'MM', Array.apply(null, Array(60)).map(function(_, i) { return [i, p2(i)]; }));
+    }
+    var parts = [dS, mS, yS].filter(Boolean);
+    parts.forEach(function(s) { wrap.appendChild(s); });
+    if (hS) { var c = document.createElement('span'); c.textContent = ' ⏰'; c.style.cssText = 'font-size:12px;'; wrap.appendChild(c); wrap.appendChild(hS); var cc = document.createElement('b'); cc.textContent = ':'; wrap.appendChild(cc); wrap.appendChild(nS); }
+    function ensureYear(v) { if (v && !Array.prototype.some.call(yS.options, function(o) { return o.value === String(v); })) { var o = document.createElement('option'); o.value = v; o.textContent = v; var i = 1; while (i < yS.options.length && Number(yS.options[i].value) < v) i++; yS.insertBefore(o, yS.options[i] || null); } }
+    function show() {
+      var v = nd.get.call(inp) || '', m = /^(\d{4})-(\d{2})(?:-(\d{2}))?(?:T(\d{2}):(\d{2}))?/.exec(v);
+      if (m) ensureYear(Number(m[1]));
+      yS.value = m ? String(Number(m[1])) : ''; mS.value = m ? String(Number(m[2])) : '';
+      if (dS) dS.value = m && m[3] ? String(Number(m[3])) : '';
+      if (hS) { hS.value = m && m[4] != null ? String(Number(m[4])) : ''; nS.value = m && m[5] != null ? String(Number(m[5])) : ''; }
+    }
+    function put() {
+      var y = yS.value, mo = mS.value, v = '';
+      if (kind === 'month') { if (y && mo) v = y + '-' + p2(Number(mo)); }
+      else if (y && mo && dS.value) {
+        var max = new Date(Number(y), Number(mo), 0).getDate(), d = Math.min(Number(dS.value), max);
+        dS.value = String(d); v = y + '-' + p2(Number(mo)) + '-' + p2(d);
+        if (hS) v += 'T' + p2(Number(hS.value || 0)) + ':' + p2(Number(nS.value || 0));
+      }
+      if (nd.get.call(inp) === v) return;
+      nd.set.call(inp, v);
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    var cur = nd.get.call(inp);
+    Object.defineProperty(inp, 'value', { configurable: true, get: function() { return nd.get.call(inp); }, set: function(v) { nd.set.call(inp, v); show(); } });
+    inp.type = 'hidden';
+    nd.set.call(inp, cur);
+    inp.parentNode.insertBefore(wrap, inp.nextSibling);
+    wrap.addEventListener('change', function(ev) { ev.stopPropagation(); put(); });
+    show();
+  }
+  function scan(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches('input[type=date],input[type=datetime-local],input[type=month]')) build(root);
+    root.querySelectorAll('input[type=date],input[type=datetime-local],input[type=month]').forEach(build);
+  }
+  window.dmyScan = scan;
+  new MutationObserver(function(ms) { ms.forEach(function(m) { m.addedNodes.forEach(function(n) { if (n.nodeType === 1) scan(n); }); }); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  scan(document.body || document.documentElement);
+})();
 function hasOptions(q) { return Array.isArray(q.options) && q.options.filter(Boolean).length >= 2; }
 function shuffleArr(a) {
   for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }

@@ -1800,6 +1800,18 @@ function markExamSeen(testId) {
   var bc = document.getElementById('admin-body-content');
   if (bc && bc.querySelector('[data-tests-page]')) renderAdminTestsContent();
 }
+// 👀 the teacher is LOOKING at the results (the Results page, any way it was opened): those exams stop counting as new —
+// on every device (cloud mark). Several exams at once (the "All exams" view); nothing is written if nothing was new.
+function markExamsSeenQuiet(testIds) {
+  if (cloud.role !== 'admin') return;
+  var ids = (testIds || []).filter(function(id) { return id && id !== 'ALL' && newExamSubs(id).length; });
+  if (!ids.length) return;
+  var m = examSeenMap(), now = nowMs(), ex = {};
+  ids.forEach(function(id) { m[id] = now; ex[id] = now; });
+  seenSet('acsm_seen_exam2', m);
+  try { cloud.seenEx = Object.assign({}, cloud.seenEx || {}, ex); FBAPI.saveSetting('seen', { ex: ex }); } catch (e) {}
+  updateWorkAlerts();
+}
 // a new copy came in while the teacher is on the Exams page: the counts on the cards follow at once
 var examCntWait = null;
 function refreshExamCounts() {
@@ -3933,7 +3945,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261205214618';
+var APP_BUILD = '20261206111155';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -19908,6 +19920,8 @@ function renderAdminResultsContent(fromLoad) {
   if (resultsTestFilter !== 'ALL' && !tests.find(function(t) { return t.id === resultsTestFilter; })) resultsTestFilter = 'ALL';
   var test = tests.find(function(t) { return t.id === resultsTestFilter; });
   var subs = DB.get(K.S).filter(function(s) { return resultsTestFilter === 'ALL' || s.testId === resultsTestFilter; });
+  // 👀 the marks are on the screen now → they are not "new / pending" any more (phone, laptop, app — all the same)
+  if (fromLoad !== true) { var seenIds = {}; subs.forEach(function(s) { seenIds[s.testId] = 1; }); markExamsSeenQuiet(Object.keys(seenIds)); }
   var subjective = !!(test && (test.examFormatMode === 'Subjective' || test.examFormatMode === 'AS_IS'));
   if (test && subjective && fromLoad !== true) loadSheetMeta(test.id, true);
   var metas = (test && sheetMetaByTest[test.id]) || {};

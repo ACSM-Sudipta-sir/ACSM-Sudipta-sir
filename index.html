@@ -3946,7 +3946,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261206112534';
+var APP_BUILD = '20261206113910';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -6488,6 +6488,7 @@ function openTestQuestions(tid) {
   var n = DB.get(K.S).filter(function(s) { return s.testId === tid; }).length;
   testQPos = {};
   testQOrder(qs).forEach(function(i, p) { testQPos[i] = p + 1; });
+  var allWritten = qs.length > 1 && qs.every(function(q) { return q.qType === 'Subjective'; });   // a written paper: the teacher arranges Q1, Q2 …
   var rows = testQOrder(qs).map(function(i) {
     var q = qs[i];
     var opts = testQHasOpts(q) ? '<div style="margin-top:6px; display:flex; flex-wrap:wrap; gap:6px;">' + q.options.map(function(o, k) {
@@ -6505,6 +6506,7 @@ function openTestQuestions(tid) {
           '<span class="badge" style="background:#1e293b; display:inline-flex; align-items:center; gap:4px;"><input type="number" min="0.25" step="0.25" value="' + Number(q.marks || 0) + '" title="Marks of this question" style="width:58px; padding:2px 4px; border-radius:6px; border:1px solid #475569; background:#0f172a; color:#fff;" onchange="setTestQMarks(\'' + escA(tid) + '\', ' + i + ', this.value)"> marks</span>' +
           '<span style="font-size:0.72rem; color:#94a3b8;">📚 ' + esc(chapterOf(q)) + '</span></div>' +
         '<div style="display:flex; gap:5px;">' +
+          (allWritten ? '<button type="button" class="btn btn-slate btn-xs" ' + (i === 0 ? 'disabled' : '') + ' onclick="moveTestQ(\'' + escA(tid) + '\', ' + i + ', -1)" title="Move up (Q number smaller)">▲</button><button type="button" class="btn btn-slate btn-xs" ' + (i === qs.length - 1 ? 'disabled' : '') + ' onclick="moveTestQ(\'' + escA(tid) + '\', ' + i + ', 1)" title="Move down">▼</button>' : '') +
           '<button type="button" class="btn btn-amber btn-xs" onclick="editTestQuestion(\'' + escA(tid) + '\', ' + i + ')" title="Correct the question, options, right answer or solution">✏️ Edit</button>' +
           '<button type="button" class="btn btn-teal btn-xs" onclick="tqPickOpen(\'' + escA(tid) + '\', ' + i + ')" title="Put another question from the Question Bank in its place">🔄 Replace</button>' +
           '<button type="button" class="btn btn-red btn-xs" onclick="removeTestQuestion(\'' + escA(tid) + '\', ' + i + ')" title="Take this question out of the exam">✕ Remove</button></div>' +
@@ -6530,6 +6532,16 @@ function openTestQuestions(tid) {
   document.getElementById('row-editor-modal').classList.remove('hidden');
   hydrateQImages(document.getElementById('row-editor-body'));
   renderMath(document.getElementById('row-editor-body'));
+}
+// a written paper: move question i up / down (the numbering Q1, Q2 … follows the list)
+function moveTestQ(tid, i, dir) {
+  var tests = DB.get(K.T), t = tests.find(function(x) { return x.id === tid; });
+  if (!t || !t.questions) return;
+  var j = i + dir;
+  if (j < 0 || j >= t.questions.length) return;
+  var x = t.questions[i]; t.questions[i] = t.questions[j]; t.questions[j] = x;
+  DB.set(K.T, tests);
+  openTestQuestions(tid);
 }
 // the marks of one question of a saved exam (1, 2, 3, 5 …); students who already wrote it keep their marks
 function setTestQMarks(tid, i, v) {
@@ -6689,14 +6701,19 @@ function tqPickUse(qid) {
   openTestQuestions(p.tid);
   showToast(old ? '✔ Q' + (testQPos[n] || n + 1) + ' replaced.' : '✔ Question added — ' + t.questions.length + ' in the exam now.', 'success');
 }
-// 📄 a student, after the answer sheet PDF is uploaded: the question paper of THIS exam with the answers (no solutions)
-function stuPaperPdf(subId) {
+// 📄 students: see stuPaperPdf below
+// 📄 a student of a written exam: the question paper (after the exam time) / the paper with the full solutions (after the total time)
+function stuPaperPdf(subId, full) {
   var sub = DB.get(K.S).find(function(s) { return s.id === subId; });
   var t = sub && DB.get(K.T).find(function(x) { return x.id === sub.testId; });
   if (!sub || !t || (currentUser && sub.studentId && String(sub.studentId) !== String(currentUser.id))) return;
-  var box = document.getElementById('sol-block');
-  if (isPaperExam(t) && box && box.classList.contains('hidden')) { showToast('Upload your answer sheet PDF first — then the question paper opens.', 'error'); return; }
-  testQuestionsPdf(t.id, true, { sub: sub });
+  if (isPaperExam(t)) {
+    // the screen decides (it knows if the PDF is in): the download is allowed only while its block is open
+    var ok = full ? !(document.getElementById('sol-block') || { classList: { contains: function() { return true; } } }).classList.contains('hidden')
+                  : !(document.getElementById('paper-dl') || { classList: { contains: function() { return true; } } }).classList.contains('hidden');
+    if (!ok) { showToast('Not open yet — see the time written above.', 'error'); return; }
+  }
+  testQuestionsPdf(t.id, !!full, { sub: sub, full: !!full });
 }
 // a printable question paper (Save as PDF) — e.g. for a student who missed the exam
 async function testQuestionsPdf(tid, withAns, opt) {
@@ -6711,7 +6728,7 @@ async function testQuestionsPdf(tid, withAns, opt) {
   if (opt.sub) {
     qs = (opt.sub.evaluations || []).map(function(ev) {
       var base = (t.questions || []).find(function(x) { return x.id === ev.qid; }) || {};
-      return Object.assign({}, base, { id: ev.qid, text: ev.questionText || base.text, marks: ev.marks, qType: 'Subjective', explanation: '', hasImage: !!(ev.hasImage || base.hasImage),
+      return Object.assign({}, base, { id: ev.qid, text: ev.questionText || base.text, marks: ev.marks, qType: 'Subjective', explanation: opt.full ? (ev.explanation || '') : '', hasImage: !!(ev.hasImage || base.hasImage),
         answerText: ev.directAnswer && ev.directAnswer !== 'See solution' ? ev.directAnswer : '' });
     });
   }
@@ -6728,8 +6745,8 @@ async function testQuestionsPdf(tid, withAns, opt) {
       return '<span class="' + (withAns && k === Number(q.correct) ? 'ok' : '') + '">(' + String.fromCharCode(65 + k) + ') ' + mx(o) + '</span>';
     }).join('') + '</div>' : '';
     var img = q.hasImage && qImgCache[q.id] ? '<div><img class="fig" src="' + qImgCache[q.id] + '"></div>' : '';
-    var ans = withAns ? ((q.answerText ? '<div class="ans"><b>Answer:</b> ' + mx(q.answerText) + '</div>' : '') + (q.explanation ? '<div class="ans"><b>Solution:</b> ' + mx(q.explanation) + '</div>' : '')) : '';
-    return '<div class="q"><div class="qh"><b>Q' + (pos + 1) + '.</b><span class="mk">[' + Number(q.marks || 0) + ']</span></div><div>' + mx(testQText(q)) + '</div>' + img + opts + ans + '</div>';
+    var ans = withAns ? ((q.answerText ? '<div class="ans"><b>Answer:</b> ' + mxa(q.answerText) + '</div>' : '') + (q.explanation ? '<div class="ans"><b>Solution:</b> ' + mxa(q.explanation) + '</div>' : '')) : '';
+    return '<div class="q"><div class="qh"><b>Q' + (pos + 1) + '.</b><span class="mk">[' + Number(q.marks || 0) + ']</span></div><div>' + mxa(testQText(q)) + '</div>' + img + opts + ans + '</div>';
   }).join('');
   var css = '@page{size:A4;margin:14mm} body{font-family:system-ui,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;color:#111;font-size:13px;margin:0}' +
     'header{display:flex;align-items:center;gap:10px;border-bottom:3px solid #f59e0b;padding-bottom:6px;margin-bottom:8px} header img{width:50px;height:50px;border-radius:50%} header h1{margin:0;font-size:19px} .sub{color:#9a3412;font-weight:700}' +
@@ -7804,7 +7821,7 @@ function renderPaperAll() {
   var rows = qs.map(function(q, i) {
     return '<div id="paper-q-' + i + '" style="padding:14px 0; border-bottom:1px dashed #334155; scroll-margin-top:130px;">' +
       '<div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">' +
-        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + mx(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + '</div>' +
+        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + '</div>' +
         '<span class="badge" style="background:#1e293b; flex-shrink:0;">[' + Number(q.marks || 0) + ']</span>' +
       '</div></div>';
   }).join('');
@@ -13800,7 +13817,8 @@ function makeExamFromSelection(mode) {
   // the ticked questions become the exam's picked questions (shown ticked in the builder)
   var ch = {};
   st.pickIds = {};
-  qs.forEach(function(q) { ch[chapterOf(q)] = 1; st.pickIds[q.id] = true; });
+  st.pickOrder = [];
+  qs.forEach(function(q) { ch[chapterOf(q)] = 1; st.pickIds[q.id] = true; st.pickOrder.push(q.id); });
   st.chapters = Object.keys(ch);
   st.pickOpen = true;
   renderExamBuilderModalBody();
@@ -14309,7 +14327,29 @@ function ebRerenderKeepScroll() {
   if (modal) modal.scrollTop = b;
 }
 function ebPick(id, on) {
-  if (on) examBuilderState.pickIds[id] = true; else delete examBuilderState.pickIds[id];
+  var st0 = examBuilderState; st0.pickOrder = st0.pickOrder || [];
+  if (on) { st0.pickIds[id] = true; if (st0.pickOrder.indexOf(id) === -1) st0.pickOrder.push(id); } else delete st0.pickIds[id];
+  ebRerenderKeepScroll();
+}
+// 🗂 the ticked questions in the order of the paper (Q1, Q2 …): the order they were ticked, changed with ▲ ▼ / "sort by marks"
+function ebPickSeq(st) {
+  var seen = {}, seq = [];
+  (st.pickOrder || []).forEach(function(id) { if (st.pickIds[id] && !seen[id]) { seen[id] = 1; seq.push(id); } });
+  DB.get(K.QB).forEach(function(q) { if (st.pickIds[q.id] && (q.partition || 'Class 12') === st.targetClass && !seen[q.id]) { seen[q.id] = 1; seq.push(q.id); } });
+  return seq;
+}
+function ebMove(id, dir) {
+  var st = examBuilderState, seq = ebPickSeq(st), i = seq.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= seq.length) return;
+  var x = seq[i]; seq[i] = seq[j]; seq[j] = x;
+  st.pickOrder = seq;
+  ebRerenderKeepScroll();
+}
+function ebSortByMarks(desc) {
+  var st = examBuilderState, seq = ebPickSeq(st), qb = {}, mixed = st.examFormatMode === 'AS_IS';
+  DB.get(K.QB).forEach(function(q) { qb[q.id] = q; });
+  var mk = function(id) { var q = qb[id] || {}; return Number(st.qMarks && st.qMarks[id] > 0 ? st.qMarks[id] : (mixed && !hasOptions(q) ? st.subjMarks : st.marksPerQuestion)); };
+  st.pickOrder = seq.map(function(id, i) { return { id: id, i: i }; }).sort(function(a, b) { return (desc ? mk(b.id) - mk(a.id) : mk(a.id) - mk(b.id)) || (a.i - b.i); }).map(function(x) { return x.id; });
   ebRerenderKeepScroll();
 }
 // the marks of ONE question of the paper (1, 2, 3, 5 …); empty = the exam's usual marks
@@ -14324,7 +14364,7 @@ function ebPickAll(on) {
   DB.get(K.QB).forEach(function(q) {
     if ((q.partition || 'Class 12') !== st.targetClass || !ebHasChoice(st) || !ebMatches(st, q)) return;
     if (st.filterDifficulty && st.filterDifficulty !== 'ALL' && (q.difficulty || 'Medium') !== st.filterDifficulty) return;
-    if (on) st.pickIds[q.id] = true; else delete st.pickIds[q.id];
+    if (on) { st.pickIds[q.id] = true; st.pickOrder = st.pickOrder || []; if (st.pickOrder.indexOf(q.id) === -1) st.pickOrder.push(q.id); } else delete st.pickIds[q.id];
   });
   ebRerenderKeepScroll();
 }
@@ -14498,6 +14538,27 @@ function renderExamBuilderModalBody() {
         '<div id="eb-pick-list" style="max-height:340px; overflow-y:auto;">' + (pickRows || '<p style="color:var(--text-muted);">No questions.</p>') + '</div>' +
       '</details>';
 
+  // 🗂 the order of the paper: Q1, Q2 … in the order YOU want (▲ ▼) — shown once questions are ticked
+  var orderBox = '';
+  if (pickList.length > 1) {
+    var qbById = {}; pickList.forEach(function(q) { qbById[q.id] = q; });
+    var seq = ebPickSeq(st).filter(function(id) { return qbById[id]; });
+    orderBox = '<div style="background:#090d16; border:1px solid #334155; border-radius:12px; padding:10px 12px; margin-bottom:12px;">' +
+      '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;"><b style="color:#93c5fd;">🗂 Order of the paper (Q1, Q2 …)</b>' +
+        '<span style="display:flex; gap:6px;"><button type="button" class="btn btn-slate btn-xs" onclick="ebSortByMarks(false)">↕ 1 → 5 marks</button><button type="button" class="btn btn-slate btn-xs" onclick="ebSortByMarks(true)">↕ 5 → 1 marks</button></span></div>' +
+      '<div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:6px;">Move a question with ▲ ▼. This is the numbering the students see' + (st.randomizePerStudent ? ' <span style="color:#fcd34d;">— but “Shuffle” is ON below, so each student gets a different order. Switch it off to keep this order.</span>' : '.') + '</div>' +
+      seq.map(function(id, pos) {
+        var q = qbById[id], mk = Number(st.qMarks && st.qMarks[id] > 0 ? st.qMarks[id] : (mixed && !hasOptions(q) ? st.subjMarks : st.marksPerQuestion));
+        var plain = String(q.text || '').replace(/\s+/g, ' ');
+        return '<div style="display:flex; gap:8px; align-items:center; padding:4px 0; border-bottom:1px solid #1e293b;">' +
+          '<b style="color:#fcd34d; width:34px; flex-shrink:0;">Q' + (pos + 1) + '</b>' +
+          '<span class="badge" style="background:#1e293b; flex-shrink:0;">' + mk + ' marks</span>' +
+          '<span style="flex:1; min-width:0; font-size:0.8rem; color:#cbd5e1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">' + esc(chatPlainText(plain).slice(0, 110)) + '</span>' +
+          '<button type="button" class="btn btn-slate btn-xs" ' + (pos === 0 ? 'disabled' : '') + ' onclick="ebMove(\'' + escA(id) + '\', -1)">▲</button>' +
+          '<button type="button" class="btn btn-slate btn-xs" ' + (pos === seq.length - 1 ? 'disabled' : '') + ' onclick="ebMove(\'' + escA(id) + '\', 1)">▼</button></div>';
+      }).join('') + '</div>';
+  }
+
   var body = document.getElementById('row-editor-body');
   body.innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">' +
@@ -14517,7 +14578,7 @@ function renderExamBuilderModalBody() {
 
     '<label class="label">② Chapters &amp; topics (tick the whole chapter, or open it ▸ and tick single topics — nothing ticked = all chapters)</label>' +
     chips +
-    picker +
+    picker + orderBox +
 
     '<div class="grid-2">' +
       '<div><label class="label">③ Exam format</label><div style="display:flex; gap:6px; flex-wrap:wrap;">' + (jeeMode ? '<span class="badge badge-mcq" style="padding:8px 12px;">🔘 MCQ only (JEE)</span>' : modeBtn('MCQ', '🔘 MCQ') + modeBtn('Subjective', '✍️ Subjective') + modeBtn('AS_IS', '📋 Mixed')) + '</div></div>' +
@@ -14584,6 +14645,9 @@ function saveExamFromBuilder() {
   }
   var selected;
   var picked = DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && (q.partition || 'Class 12') === st.targetClass; });
+  // 🗂 in the order the teacher arranged (Q1, Q2 …)
+  var pickPos = {}; ebPickSeq(st).forEach(function(id, i) { pickPos[id] = i; });
+  picked.sort(function(a, b) { return pickPos[a.id] - pickPos[b.id]; });
   if (picked.length) {
     // exactly the questions the teacher ticked
     N = picked.length;
@@ -14595,10 +14659,6 @@ function saveExamFromBuilder() {
       c.marks = Number(st.qMarks && st.qMarks[q.id] > 0 ? st.qMarks[q.id] : (subj && mixed ? (st.subjMarks || 4) : (st.marksPerQuestion || 2)));
       return c;
     });
-    // a written paper where everyone gets the same questions: in the order of the marks (1, 2, 3, 5 …), as on a paper
-    if (st.examFormatMode === 'Subjective' && !st.randomizePerStudent && !st.variety) {
-      selected = selected.map(function(c, i) { return { c: c, i: i }; }).sort(function(a, b) { return (a.c.marks - b.c.marks) || (a.i - b.i); }).map(function(x) { return x.c; });
-    }
   } else if (st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length) {
     // same questions — the marks you set now apply to them (a question with its own marks keeps them)
     selected = JSON.parse(JSON.stringify(st.keepQuestions)).map(function(c) {
@@ -19610,8 +19670,8 @@ function renderSubmissionResultScreen(sub) {
   if (ansOpenTimer) { clearTimeout(ansOpenTimer); ansOpenTimer = null; }
 
   var detailsHtml = evals.map(function(ev) {
-    var ansHtml = '<div style="font-size:0.85rem; margin-bottom:6px; color:#34d399;">🎯 <b>Correct answer:</b> ' + mx(ev.directAnswer) + '</div>' +
-      (ev.explanation && !(paper && guard) ? '<div style="font-size:0.8rem; color:#cbd5e1; background:#111827; padding:8px 10px; border-radius:8px; overflow-x:auto; white-space:pre-line;">💡 <b>Solution:</b> ' + mx(ev.explanation) + '</div>' : '');
+    var ansHtml = '<div style="font-size:0.85rem; margin-bottom:6px; color:#34d399;">🎯 <b>Correct answer:</b> ' + mxa(ev.directAnswer) + '</div>' +
+      (ev.explanation ? '<div style="font-size:0.8rem; color:#cbd5e1; background:#111827; padding:8px 10px; border-radius:8px; overflow-x:auto; white-space:pre-line;">💡 <b>Solution:</b> ' + mxa(ev.explanation) + '</div>' : '');
     if (guard) ansHtml =
       '<button type="button" id="ansx-btn-' + ev.qNo + '" class="btn btn-teal btn-sm ans-x-btn" style="margin:2px 0 6px 0; touch-action:manipulation;" onclick="ansToggle(' + Number(ev.qNo) + ')">👁 Show correct answer &amp; solution</button>' +
       '<div id="ansx-' + ev.qNo + '" class="ans-x hidden">' + ansHtml + '</div>';
@@ -19683,9 +19743,11 @@ function renderSubmissionResultScreen(sub) {
       '</div>' +
       banner + reportHtml +
       '<div id="sheet-block"></div>' +
-      '<div id="sol-locked" class="about-empty' + (paper && !isAdmin ? '' : ' hidden') + '" style="margin:0 0 12px 0;">🔒 Upload your answer sheet PDF above — the answers and the question paper will open right after that.</div>' +
+      // ✍️ written exam (students): the question paper opens when the exam time is over, the full solutions when the total time (exam + upload time) is over — both only after the PDF is uploaded
+      (paper && !isAdmin ? '<div id="paper-dl" class="hidden" style="margin:0 0 12px 0;"><button type="button" class="btn btn-blue btn-sm" onclick="stuPaperPdf(\'' + escA(sub.id) + '\', false)">📄 Download the question paper</button></div>' : '') +
+      '<div id="sol-locked" class="about-empty' + (paper && !isAdmin ? '' : ' hidden') + '" style="margin:0 0 12px 0;">🔒 Upload your answer sheet PDF above — then the question paper opens when the exam time is over, and the full solutions when the total time (exam + PDF upload time) is over.</div>' +
       '<div id="sol-block" class="' + (paper && !isAdmin ? 'hidden' : '') + '">' +
-        '<h3 style="margin:0 0 10px 0; font-size:1rem;">' + (paper && guard ? '📋 Answers' : '📋 Question-by-question answers &amp; solutions') + '</h3>' + (paper && guard ? '<div style="margin:0 0 10px 0;"><button type="button" class="btn btn-blue btn-sm" onclick="stuPaperPdf(\'' + escA(sub.id) + '\')">📄 Download the question paper (with answers)</button></div>' : '') +
+        '<h3 style="margin:0 0 10px 0; font-size:1rem;">📋 Question-by-question answers &amp; solutions</h3>' + (paper && guard ? '<div style="margin:0 0 10px 0;"><button type="button" class="btn btn-blue btn-sm" onclick="stuPaperPdf(\'' + escA(sub.id) + '\', true)">📄 Download the paper with full solutions</button></div>' : '') +
         (guard ? '<div style="border:2px solid #dc2626; background:rgba(127,29,29,0.35); border-radius:12px; padding:10px 12px; margin-bottom:12px; font-size:0.84rem; line-height:1.6; color:#fecaca;">' +
           '<b style="color:#fff;">📵 RULE: NO SCREENSHOTS / PHOTOS OF THE ANSWERS</b><br>' +
           'These answers are only for you. Do not take a screenshot or a photo and do not send them to anyone. Your <b>name and number are printed on every answer</b> — if a copy reaches another student, it shows it came from you, and your <b>result can be cancelled and your portal locked</b>.<br>' +
@@ -19905,12 +19967,20 @@ function pdfPickRetry() {
   pdfPick.retry = null;
   pdfPickFinish(r.data, r.name, r.pages);
 }
-// upload time: the teacher's minutes (20 by default, at least 15) after the exam time is over, and never before the exam window closes
+// ✍️ written exam time line (the same for everybody): exam time (e.g. 1 hour) → upload time (e.g. 20 min).
+//   paper download opens when the exam time is over; the full solutions when the TOTAL time (exam + upload) is over;
+//   both only for a student whose answer-sheet PDF is in.
+function paperUploadMin(t) { return Math.max(Number(t.sheetMinutes || 0), 15); }
+function paperExamOverAt(t, sub) { return Number(t.endAtMs || 0) || Number(sub && sub.submittedAtMs || 0); }
 function sheetDeadline(t, sub) {
-  var d = Number(sub.submittedAtMs || 0) + Math.max(Number(t.sheetMinutes || 0), isPaperExam(t) ? 15 : 0) * 60000;
-  d = Math.max(d, Number(sub.sheetOpenUntil || 0));   // the teacher opened the upload again
-  return isPaperExam(t) && t.endAtMs ? Math.max(d, Number(t.endAtMs)) : d;
+  if (isPaperExam(t)) {
+    // upload time starts when the exam time is over (a student who finished early waits for it); late starters: from their own submit
+    var base = Math.max(Number(sub.submittedAtMs || 0), Number(t.endAtMs || 0));
+    return Math.max(base + paperUploadMin(t) * 60000, Number(sub.sheetOpenUntil || 0));   // (the teacher can open the upload again)
+  }
+  return Math.max(Number(sub.submittedAtMs || 0) + Number(t.sheetMinutes || 0) * 60000, Number(sub.sheetOpenUntil || 0));
 }
+function paperSolutionsAt(t, sub) { return Math.max(paperExamOverAt(t, sub) + paperUploadMin(t) * 60000, Number(sub.sheetOpenUntil || 0)); }
 
 function showSolutions(show, msg) {
   var sol = document.getElementById('sol-block'), lock = document.getElementById('sol-locked');
@@ -19945,9 +20015,30 @@ function renderSheetBlock(sub) {
     if (open) html += '<button type="button" class="btn ' + (meta && !(redoAsked && !redone) ? 'btn-slate' : 'btn-purple blink-live') + '" onclick="openSheetUpload(\'' + escA(sub.id) + '\')">' + (redoAsked && !redone ? '📤 Upload corrected sheet' : (meta ? '🔁 Replace answer sheet' : '📤 Upload Answer Sheet')) + '</button>';
     box.innerHTML = html + '</div>';
     if (open) keepAwake(true);
-    // solutions: after the sheet is in (or when the upload time is over); while a correction is asked, only the hints
-    showSolutions((!paper || !!meta) && !(redoAsked && !redone), redoAsked && !redone ? '🔒 The full solutions open after you upload your corrected sheet.' : '');
+    // solutions: for a written exam see paperUnlockState; a correction asked by the teacher closes them again
+    var corr = !!(redoAsked && !redone);
+    if (paper) {
+      var ps = paperUnlockState(t, sub, !!meta, corr);
+      showSolutions(ps.sol, ps.msg);
+      var pd = document.getElementById('paper-dl');
+      if (pd) pd.classList.toggle('hidden', !ps.paper);
+      // when the screen is still open at the next opening time, it opens by itself
+      clearTimeout(window.sheetUnlockTimer);
+      if (ps.next && ps.next - nowMs() < 2147000000) window.sheetUnlockTimer = setTimeout(function() { if (document.getElementById('sheet-block')) renderSheetBlock(sub); }, Math.max(1000, ps.next - nowMs() + 1500));
+    } else showSolutions(!corr, corr ? '🔒 The full solutions open after you upload your corrected sheet.' : '');
   }).catch(function() { box.innerHTML = ''; showSolutions(!paper); });
+}
+// what a student of a written exam may see now: { paper: question paper download, sol: answers + solutions, msg, next: the next opening time }
+function paperUnlockState(t, sub, uploaded, correction) {
+  var now = nowMs(), pAt = paperExamOverAt(t, sub), sAt = paperSolutionsAt(t, sub);
+  var r = { paper: false, sol: false, msg: '', next: 0 };
+  if (correction) { r.msg = '🔒 Upload your corrected answer sheet first — then the paper and the solutions open.'; return r; }
+  if (!uploaded && now > sheetDeadline(t, sub)) { r.msg = '🔒 The time for uploading the answer sheet is over and no PDF was uploaded, so the paper and the solutions stay closed. Please talk to your teacher.'; return r; }
+  if (!uploaded) { r.msg = '🔒 Upload your answer sheet PDF above. Then the question paper opens when the exam time is over (' + fmtDateTime(pAt) + ') and the full solutions at ' + fmtDateTime(sAt) + '.'; return r; }
+  r.paper = now >= pAt; r.sol = now >= sAt;
+  if (!r.paper) { r.msg = '🔒 Your answer sheet is in ✅. The question paper opens at ' + fmtDateTime(pAt) + ' (when the exam time is over), the full solutions at ' + fmtDateTime(sAt) + '.'; r.next = pAt; }
+  else if (!r.sol) { r.msg = '🔒 The question paper is open (download it above). The full solutions open at ' + fmtDateTime(sAt) + ' (when the PDF upload time is over for everyone).'; r.next = sAt; }
+  return r;
 }
 function openSheetUpload(subId) {
   var sub = DB.get(K.S).find(function(s) { return s.id === subId; });

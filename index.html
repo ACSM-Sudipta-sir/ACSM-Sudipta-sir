@@ -3946,7 +3946,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261206115623';
+var APP_BUILD = '20261206120351';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15879,10 +15879,10 @@ async function deletePyq(id) {
 // ONE PDF. The teacher downloads the uploads (all, or a few at a time) as a ZIP, gets them checked
 // (e.g. by Claude / Gemini with the copied prompt), pastes the JSON reply, and every student sees
 // their marks, remark, mistakes and hints. Students who did not submit get a remark too.
-// Homework = practice (remark, no marks); Assignment = marks out of a maximum.
+// Homework and Assignment: no marks — students see a word (Outstanding … Average); the teacher sees the %.
 var HW_KINDS = {
   homework: { icon: '🏠', title: 'Homework', plural: 'Homework', marks: false },
-  assignment: { icon: '📘', title: 'Assignment', plural: 'Assignments', marks: true }
+  assignment: { icon: '📘', title: 'Assignment', plural: 'Assignments', marks: false }
 };
 var hwCache = null, hwLoading = false;
 var hwAdminKind = 'homework', hwClassFilter = 'ALL';
@@ -18552,7 +18552,7 @@ function openHwFeedbackModal(phone) {
     (d.subs[phone] ? '<button type="button" class="btn btn-slate btn-sm" style="margin-bottom:8px;" onclick="hwDownloadOne(\'' + escA(phone) + '\')">⬇️ Download the PDF</button>' : '<p style="color:#fca5a5; margin:0 0 8px 0;">This student has not uploaded anything.</p>') +
     (k.marks ? '<label class="label">Marks (out of ' + t.maxMarks + ')</label><input type="number" id="hwf-marks" class="input" min="0" max="' + t.maxMarks + '" step="0.5" value="' + (f.marks === null || f.marks === undefined ? '' : f.marks) + '">' : '') +
     '<label class="label">🏅 How much is done correctly (%)' + (k.marks ? ' — empty = worked out from the marks' : '') + '</label><input type="number" id="hwf-pct" class="input" min="0" max="100" step="5" value="' + (f.pct === undefined || f.pct === null ? '' : f.pct) + '" placeholder="e.g. 100, 80, 50">' +
-    '<div style="font-size:0.74rem; color:var(--text-muted); margin:-6px 0 10px 0;">90%+ = 🌟 Excellent • 80%+ = 👍 Good • 50%+ = 📘 Average • below 50% = ⚠️ Needs improvement' + (missCfg().redoBelow > 0 ? ' • below ' + missCfg().redoBelow + '% the student <b>must submit again</b> (automatic)' : '') + '</div>' +
+    '<div style="font-size:0.74rem; color:var(--text-muted); margin:-6px 0 10px 0;">90%+ = 🏆 Outstanding • 80%+ = 🌟 Excellent • 70%+ = 👏 Very Good • 60%+ = 👍 Good • 50%+ = 📘 Average • below 50% = 💪 Keep trying (students see only these words — the % is for you)' + (missCfg().redoBelow > 0 ? ' • below ' + missCfg().redoBelow + '% the student <b>must submit again</b> (automatic)' : '') + '</div>' +
     '<label class="label">Remark</label><input type="text" id="hwf-remark" class="input" value="' + escA(f.remark || (d.subs[phone] ? '' : 'Not submitted.')) + '">' +
     '<label class="label">Overall result (2–3 sentences)</label><textarea id="hwf-overall" class="textarea" rows="2">' + escT(f.overall || '') + '</textarea>' +
     ((f.errors || []).length || (f.qtable || []).length ? '<p style="font-size:0.78rem; color:var(--text-muted); margin:0 0 8px 0;">📋 The question table and the ' + (f.errors || []).length + ' detailed error box(es) stay as they are (change them by pasting a new JSON).</p>' : '') +

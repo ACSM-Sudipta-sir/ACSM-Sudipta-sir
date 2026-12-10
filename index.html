@@ -3948,7 +3948,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261210193934';
+var APP_BUILD = '20261210194944';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -8087,9 +8087,9 @@ function filterStus(stus) {
   });
 }
 
-function stuIdentCell(u) {
+function stuIdentCell(u, nameColor, note) {
   return '<td><div style="display:flex; align-items:center;">' + sdAvatarHtml(u, 'mini-avatar') +
-    '<div><b>' + esc(u.fullName) + '</b><br><span style="font-size:0.74rem; color:#fcd34d;">ID/WA: ' + esc(u.id) + '</span>' +
+    '<div><b' + (nameColor ? ' style="color:' + nameColor + ';"' : '') + '>' + esc(u.fullName) + '</b>' + (note ? ' <span style="font-size:0.68rem; font-weight:800; color:' + nameColor + ';">' + note + '</span>' : '') + '<br><span style="font-size:0.74rem; color:#fcd34d;">ID/WA: ' + esc(u.id) + '</span>' +
     '<br><span style="font-size:0.7rem; color:#93c5fd;">🏫 ' + esc(u.board || '—') + (u.semester ? ' • ' + esc(semName(u.semester)) : '') + '</span></div></div></td>';
 }
 
@@ -8640,6 +8640,7 @@ function renderAdminFeesContent() {
   var payCfg = DB.getPayConfig();
   var filtered = filterStus(activeStus);
   var rowsHtml = '';
+  var cp = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1), collYm = cp.getFullYear() + '-' + String(cp.getMonth() + 1).padStart(2, '0');   // the month whose fee is collected now
   for (var i = 0; i < filtered.length; i++) {
     var u = filtered[i];
     var uClass = u.studentClass || u.batch || 'Class 12';
@@ -8649,9 +8650,17 @@ function renderAdminFeesContent() {
       var cls = mSt === 'paid' ? 'm-paid' : 'm-due';
       grid += '<span class="m-pill ' + cls + '" onclick="feePillClick(\'' + escA(u.id) + '\', \'' + ym + '\')">' + ymShort(ym) + (mSt === 'paid' ? ' ✓' : '') + '</span>';
     });
+    // 🎨 the name: green = the fee being collected now (last month's) is paid, amber = part paid / waiting, red = not paid
+    var nc = '', nn = '';
+    if (collYm && !(/^\d{4}-\d{2}$/.test(String(u.admissionDate || '').slice(0, 7)) && String(u.admissionDate).slice(0, 7) > collYm) && Number(u.monthlyFee) > 0) {
+      var cs = getStudentMonthStatus(u.id, collYm.slice(0, 4), collYm.slice(5, 7));
+      if (cs === 'paid') { nc = '#4ade80'; nn = '✓ ' + ymShort(collYm) + ' paid'; }
+      else if (cs === 'partial' || cs === 'pending') { nc = '#fbbf24'; nn = (cs === 'partial' ? '½ ' : '⏳ ') + ymShort(collYm); }
+      else { nc = '#f87171'; nn = '✗ ' + ymShort(collYm) + ' due'; }
+    }
     rowsHtml +=
       '<tr>' +
-        stuIdentCell(u) +
+        stuIdentCell(u, nc, nn) +
         '<td>' + esc(uClass) + '<br><span style="font-size:0.74rem; color:var(--text-muted);">' + esc(u.batchNo || 'Batch 01') + '</span></td>' +
         '<td><b>' + fmtINR(u.monthlyFee || 0) + '/mo</b><br><span style="font-size:0.72rem; color:#34d399;">Paid: ' + fmtINR(getStudentTotalPaid(u.id)) + '</span></td>' +
         '<td><div class="month-mini-grid">' + grid + '</div></td>' +
@@ -8673,6 +8682,7 @@ function renderAdminFeesContent() {
         '</div>' +
       '</div>' +
       renderFeeStatsHtml() +
+      '<div style="font-size:0.8rem; margin:0 0 10px 0;">🎨 Names show the fee of <b>' + esc(ymLabel(collYm)) + '</b> (paid in this month): <b style="color:#4ade80;">green = paid</b> • <b style="color:#fbbf24;">amber = part paid / waiting</b> • <b style="color:#f87171;">red = not paid</b></div>' +
       '<div style="display:flex; align-items:center; gap:8px; margin:0 0 12px 0;"><label class="label" style="margin:0;">Session (Mar → Feb)</label><select class="select" style="max-width:120px; margin:0;" onchange="changeFeeYear(this.value)">' + feeYearOptions() + '</select></div>' +
       '<div class="part-bar">' + classTabsFor(activeStus, 'renderAdminFeesContent') + '</div>' +
       boardSemBar(activeStus, 'renderAdminFeesContent') +

@@ -669,7 +669,7 @@
     .rk-chip b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .rk-chip span { color: #fcd34d; font-weight: 800; }
     .rk-chip.on { background: linear-gradient(135deg, #a16207, #78350f); border-color: #eab308; }
-    /* the small rank card on an exam / homework card */
+    /* the small rank card on an exam / assessment card */
     .rk-mini { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 8px; padding: 9px 12px; border: 0; border-radius: 12px; color: #fff; font: inherit; font-size: 0.88rem; cursor: pointer; background: linear-gradient(135deg, #334155, #1e293b); box-shadow: 0 6px 16px rgba(0,0,0,0.35); }
     .rk-mini small { display: block; font-size: 0.74rem; opacity: 0.85; margin-top: 1px; }
     .rk-mini-m { font-size: 1.6rem; line-height: 1; }
@@ -793,7 +793,7 @@
     .up-fill.up-wait { background: repeating-linear-gradient(45deg, #16a34a 0 12px, #22c55e 12px 24px); background-size: 34px 34px; animation: upStripes 1s linear infinite; }
     @keyframes upStripes { from { background-position: 0 0; } to { background-position: 34px 0; } }
     @media (prefers-reduced-motion: reduce) { .up-fill.up-wait { animation: none; } }
-    /* the one-box PDF upload (homework / assignment / answer sheet) */
+    /* the one-box PDF upload (Assessment / answer sheet) */
     .pp-box { position: relative; display: block; cursor: pointer; border: 2px dashed #8b5cf6; border-radius: 16px; padding: 28px 14px; text-align: center; background: rgba(139,92,246,0.10); margin-bottom: 12px; transition: background .15s, border-color .15s; }
     .pp-box:hover, .pp-box:focus-within { background: rgba(139,92,246,0.18); border-color: #a78bfa; }
     .pp-box.busy { opacity: 0.55; cursor: wait; }
@@ -1393,8 +1393,8 @@
       <!-- ⚠️ the rules, in big letters, before every student login -->
       <div style="border:2px solid #dc2626; background:#fef2f2; color:#7f1d1d; border-radius:12px; padding:8px 11px; margin:0 0 12px 0;">
         <div style="text-align:center; font-size:0.95rem; font-weight:900; color:#b91c1c; letter-spacing:0.3px; margin-bottom:5px;">⚠️ IMPORTANT NOTICE ⚠️</div>
-        <div style="font-size:0.82rem; font-weight:800; line-height:1.4; margin-bottom:5px;">1️⃣ If you do not submit your <u>HOMEWORK / ASSESSMENT</u> on time, your <span style="color:#dc2626;">LOGIN WILL BE LOCKED</span>.
-          <div style="font-size:0.78rem; font-weight:700; margin-top:2px;">সময়মতো হোমওয়ার্ক / অ্যাসেসমেন্ট জমা না দিলে তোমার লগইন বন্ধ হয়ে যাবে।</div></div>
+        <div style="font-size:0.82rem; font-weight:800; line-height:1.4; margin-bottom:5px;">1️⃣ If you do not submit your <u>ASSESSMENT</u> on time, your <span style="color:#dc2626;">LOGIN WILL BE LOCKED</span>.
+          <div style="font-size:0.78rem; font-weight:700; margin-top:2px;">সময়মতো অ্যাসেসমেন্ট / অ্যাসেসমেন্ট জমা না দিলে তোমার লগইন বন্ধ হয়ে যাবে।</div></div>
         <div style="font-size:0.82rem; font-weight:800; line-height:1.4;">2️⃣ If you MISS the <u>ONLINE EXAMS</u>, your <span style="color:#dc2626;">PORTAL WILL BE BLOCKED</span>.
           <div style="font-size:0.78rem; font-weight:700; margin-top:2px;">অনলাইন পরীক্ষা মিস করলে তোমার পোর্টাল ব্লক হয়ে যাবে।</div></div>
       </div>
@@ -1435,7 +1435,7 @@
         <button type="button" onclick="switchAdminTab('tests')" id="tab-btn-tests" class="btn btn-slate">📝 Test</button>
         <button type="button" onclick="switchAdminTab('tests-mcq')" id="tab-btn-tests-mcq" class="btn btn-slate" style="margin-left:18px; width:calc(100% - 18px); font-size:0.86rem;">🖥️ Online / MCQ Test</button>
         <button type="button" onclick="switchAdminTab('tests-subj')" id="tab-btn-tests-subj" class="btn btn-slate" style="margin-left:18px; width:calc(100% - 18px); font-size:0.86rem;">✍️ Subjective Test</button>
-        <button type="button" onclick="hwDetail=null; switchAdminTab('hw')" id="tab-btn-hw" class="btn btn-slate">📝 Homework &amp; Assignments</button>
+        <button type="button" onclick="hwDetail=null; switchAdminTab('hw')" id="tab-btn-hw" class="btn btn-slate">📝 Assessments</button>
         <button type="button" onclick="switchAdminTab('jee-adm')" id="tab-btn-jee" class="btn btn-slate">🏆 JEE Section</button>
         <button type="button" onclick="switchAdminTab('results')" id="tab-btn-results" class="btn btn-slate">📈 Results &amp; Alerts</button>
         <button type="button" onclick="switchAdminTab('ranker')" id="tab-btn-ranker" class="btn btn-slate" style="margin-left:18px; width:calc(100% - 18px); font-size:0.86rem;">🏆 Ranker</button>
@@ -1493,7 +1493,7 @@
       <button type="button" data-tab="notices" onclick="setStudentTab('notices')"><span class="bn-ico">📢</span><span>Notices</span><span class="nav-badge hidden" id="nav-notice-badge">0</span></button>
       <button type="button" data-tab="chat" onclick="setStudentTab('chat')"><span class="bn-ico">💬</span><span>Chat</span><span class="nav-badge hidden" id="nav-chat-stu-badge">0</span></button>
       <button type="button" data-tab="tests" onclick="setStudentTab('tests')"><span class="bn-ico">📝</span><span>Tests</span><span class="nav-badge hidden" id="nav-test-badge">0</span></button>
-      <button type="button" data-tab="hw" onclick="setStudentTab('hw')"><span class="bn-ico">📒</span><span>Homework</span><span class="nav-badge hidden" id="nav-hw-badge">0</span></button>
+      <button type="button" data-tab="hw" onclick="setStudentTab('hw')"><span class="bn-ico">📒</span><span>Assessment</span><span class="nav-badge hidden" id="nav-hw-badge">0</span></button>
       <button type="button" data-tab="about" onclick="setStudentTab('about')"><span class="bn-ico"><img id="nav-about-logo" alt="" style="width:26px; height:26px; border-radius:50%; object-fit:cover; background:#fff;"></span><span>About</span></button>
       <button type="button" data-tab="fees" onclick="setStudentTab('fees')"><span class="bn-ico">💳</span><span>Fees</span><span class="nav-badge hidden" id="nav-fee-badge">0</span></button>
     </div>
@@ -1750,7 +1750,7 @@ var currentAdminTab = 'home';
 // ---- 👋 greeting after login, 🎉 thank-you after an exam ----
 // made from this phone's / computer's own clock and the name already in the app: nothing is read from the database
 // ================= 🔴 NEW WORK ALERTS (teacher) =================
-// a blinking red count on "Homework" and "Test" in the menu when students hand in work you have not looked at
+// a blinking red count on "Assessment" and "Test" in the menu when students hand in work you have not looked at
 var hwSubsLive = null, workAlertShown = false;
 function seenGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
 function seenSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -1837,26 +1837,26 @@ function setMenuDot(btnId, n, title) {
 }
 function updateWorkAlerts() {
   if (cloud.role !== 'admin') return;
-  // the red number on "Homework" = the copies still to check (new + corrected), from the cloud — the SAME on the phone
+  // the red number on "Assessment" = the copies still to check (new + corrected), from the cloud — the SAME on the phone
   // and the laptop. Until the lists are here: no number at all (never a guess made from this device's own memory).
   var hw = [], ex = newExamSubs();
-  if (!hwCache && !hwLoading && !window.__hwAutoLoad && cloud.ready && window.FBAPI) { window.__hwAutoLoad = true; loadHw(false); }   // the homework list is needed to count right (asked once)
+  if (!hwCache && !hwLoading && !window.__hwAutoLoad && cloud.ready && window.FBAPI) { window.__hwAutoLoad = true; loadHw(false); }   // the assessment list is needed to count right (asked once)
   var ready = !!(hwSubsLive && hwFbLive && hwCache);
   if (ready) { var st0 = hwCheckState(); hw = st0.neu.concat(st0.redo); }
-  setMenuDot('tab-btn-hw', hw.length, hw.length + ' homework / assignment copies to check');
+  setMenuDot('tab-btn-hw', hw.length, hw.length + ' assessment copies to check');
   setMenuDot('tab-btn-tests', ex.length, ex.length + ' new exam results');
   // once after opening the portal: say what came in
   if (!workAlertShown && cloud.ready && ready && cloud.seenLoaded && (hw.length || ex.length)) {
     workAlertShown = true;
     setTimeout(function() {
-      showToast('🔴 Waiting for you: ' + [hw.length ? hw.length + ' homework cop' + (hw.length === 1 ? 'y' : 'ies') + ' to check' : '', ex.length ? ex.length + ' new exam result' + (ex.length === 1 ? '' : 's') : ''].filter(Boolean).join(' • '), 'error');
+      showToast('🔴 Waiting for you: ' + [hw.length ? hw.length + ' assessment cop' + (hw.length === 1 ? 'y' : 'ies') + ' to check' : '', ex.length ? ex.length + ' new exam result' + (ex.length === 1 ? '' : 's') : ''].filter(Boolean).join(' • '), 'error');
     }, 3600);
   }
 }
 window.onHwSubs = function(list) {
   var prev = hwSubsLive;
   hwSubsLive = list;
-  // (the big feedback list is NOT read here any more — only when the Homework page is opened, or for the lock rule:
+  // (the big feedback list is NOT read here any more — only when the Assessment page is opened, or for the lock rule:
   // reading it at every opening made the whole portal slow)
   updateWorkAlerts();
   // 🔔 a copy that came in just now (while the portal is open): a message to the teacher at once
@@ -1869,7 +1869,7 @@ window.onHwSubs = function(list) {
       var again = before[s.taskId + '_' + s.studentId] !== undefined;
       var su = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || {};
       var cls = su.studentClass || su.batch || s.cls || '';
-      var msg = (again ? '🔁 ' : '🆕 ') + (s.studentName || su.fullName || s.studentId) + (cls ? ' (' + cls + ')' : '') + ' sent ' + (again ? 'a CORRECTED copy of' : 'a new copy of') + ' “' + (t.title || 'homework') + '” — please check it.';
+      var msg = (again ? '🔁 ' : '🆕 ') + (s.studentName || su.fullName || s.studentId) + (cls ? ' (' + cls + ')' : '') + ' sent ' + (again ? 'a CORRECTED copy of' : 'a new copy of') + ' “' + (t.title || 'assessment') + '” — please check it.';
       showToast('📒 ' + msg, 'success');
       if (typeof sysNotify === 'function') sysNotify('📒 New copy to check', msg, 'hwsub-' + s.taskId + '-' + s.studentId, 'hw');
     });
@@ -1958,8 +1958,8 @@ function hwCopyState(s, f) {
   }
   return up > Number(f.subAt || f.checkedAt || 0) ? 'redo' : 'done';
 }
-// the copies still to check — counted EXACTLY like the homework page shows them: only homework that still exists,
-// and only students of that homework (active, right class / batch / board). A copy from a student who left or moved
+// the copies still to check — counted EXACTLY like the assessment page shows them: only assessment that still exists,
+// and only students of that assessment (active, right class / batch / board). A copy from a student who left or moved
 // class (never shown on the page) no longer keeps a number on the menu.
 function hwCheckState(taskId) {
   var out = { neu: [], redo: [], done: [] };
@@ -1977,13 +1977,13 @@ function hwCheckState(taskId) {
   });
   return out;
 }
-// the banner on the dashboard / homework page: "14 copies to check: 9 new • 5 corrected"
+// the banner on the dashboard / assessment page: "14 copies to check: 9 new • 5 corrected"
 function hwCheckBannerHtml() {
   if (cloud.role !== 'admin' || !hwSubsLive || !hwFbLive) return '';
   var st = hwCheckState();
   var n = st.neu.length + st.redo.length;
-  if (!n) return '<div class="card" style="padding:10px 14px; border-left:4px solid #16a34a; color:#bbf7d0;">✅ <b>All homework copies are checked.</b> Nothing waiting.</div>';
-  // every copy by name: 🆕 new / 🔁 sent again after the check — which student, which class, which homework (tap = open it)
+  if (!n) return '<div class="card" style="padding:10px 14px; border-left:4px solid #16a34a; color:#bbf7d0;">✅ <b>All assessment copies are checked.</b> Nothing waiting.</div>';
+  // every copy by name: 🆕 new / 🔁 sent again after the check — which student, which class, which assessment (tap = open it)
   var tasks = {}, users = {};
   (hwCache || []).forEach(function(t) { tasks[t.id] = t; });
   DB.get(K.U).forEach(function(u) { users[u.id] = u; });
@@ -1993,7 +1993,7 @@ function hwCheckBannerHtml() {
       (kind === 'redo' ? '<span class="badge" style="background:#ca8a04; color:#fff;">🔁 Sent again — check again</span>' : '<span class="badge" style="background:#dc2626; color:#fff;">🆕 New</span>') +
       '<b>' + esc(u.fullName || s.studentName || s.studentId) + '</b>' +
       '<span style="color:#fde68a;">' + esc(u.studentClass || u.batch || '') + (u.batchNo ? ' • ' + esc(u.batchNo) : '') + '</span>' +
-      '<span style="color:#cbd5e1;">' + kk.icon + ' ' + esc(t.title || 'Homework') + '</span>' +
+      '<span style="color:#cbd5e1;">' + kk.icon + ' ' + esc(t.title || 'Assessment') + '</span>' +
       '<span style="color:var(--text-muted); font-size:0.76rem; margin-left:auto;">' + (s.uploadedAt ? esc(fmtDateTime(s.uploadedAt)) : '') + ' ›</span></div>';
   };
   var byTime = function(a, b) { return Number(b.uploadedAt || 0) - Number(a.uploadedAt || 0); };
@@ -2001,12 +2001,12 @@ function hwCheckBannerHtml() {
   var MAX = 8, shownN = 0, list = '';
   redo.concat(neu).forEach(function(s) { if (shownN < MAX) { list += line(s, redo.indexOf(s) !== -1 ? 'redo' : 'neu'); shownN++; } });
   return '<div class="card" style="padding:12px 14px; border:2px solid #dc2626; background:rgba(220,38,38,0.10);">' +
-    '<div style="font-weight:900; font-size:1.02rem;" class="blink-live">📒 ' + n + ' homework cop' + (n === 1 ? 'y' : 'ies') + ' waiting for you to check</div>' +
+    '<div style="font-weight:900; font-size:1.02rem;" class="blink-live">📒 ' + n + ' assessment cop' + (n === 1 ? 'y' : 'ies') + ' waiting for you to check</div>' +
     '<div style="margin:4px 0 6px; font-size:0.86rem;">🆕 <b>' + st.neu.length + '</b> new (first time) &nbsp;•&nbsp; 🔁 <b>' + st.redo.length + '</b> sent again after your check</div>' +
     list + (n > MAX ? '<div style="font-size:0.8rem; color:var(--text-muted); margin:2px 0 6px;">+ ' + (n - MAX) + ' more</div>' : '') +
     '<button type="button" class="btn btn-red btn-sm" style="margin-top:6px;" onclick="hwDetail=null; switchAdminTab(\'hw\')">📋 Open the list</button></div>';
 }
-// a line of the banner: that homework opens, showing only the 🆕 new or the 🔁 sent-again copies
+// a line of the banner: that assessment opens, showing only the 🆕 new or the 🔁 sent-again copies
 function hwOpenFromBanner(taskId, view) {
   hwDetail = null;
   switchAdminTab('hw');
@@ -2023,9 +2023,9 @@ setInterval(function() {
   var st = hwCheckState(), n = st.neu.length + st.redo.length;
   if (!n) return;
   try { localStorage.setItem(key, day); } catch (e) {}
-  var msg = n + ' homework cop' + (n === 1 ? 'y is' : 'ies are') + ' waiting: ' + st.neu.length + ' new • ' + st.redo.length + ' corrected. Please check them tonight.';
+  var msg = n + ' assessment cop' + (n === 1 ? 'y is' : 'ies are') + ' waiting: ' + st.neu.length + ' new • ' + st.redo.length + ' corrected. Please check them tonight.';
   showToast('🌙 ' + msg, 'error');
-  if (typeof sysNotify === 'function') sysNotify('🌙 Homework to check tonight', msg, 'hw-remind', 'hw');
+  if (typeof sysNotify === 'function') sysNotify('🌙 Assessment to check tonight', msg, 'hw-remind', 'hw');
 }, 5 * 60000);
 function greetWord(h) {
   if (h === undefined) h = new Date().getHours();
@@ -2251,7 +2251,7 @@ function saveWishSetting() {
   closeModal();
   showToast('🎉 Wishes saved.', 'success');
 }
-// ✅ after handing in homework / an assignment / an answer sheet
+// ✅ after handing in an assessment / an answer sheet
 function thankAfterUpload(what, title) {
   var first = String((currentUser && currentUser.fullName) || '').trim().split(/\s+/)[0] || '';
   showHello('✅', 'Thank you' + (first ? ', ' + esc(first) : '') + '!', 'Your <b>' + esc(what) + '</b>' + (title ? ' “' + esc(title) + '”' : '') + ' is submitted successfully.<br>Your teacher will check it.', '#16a34a', '#0d9488', 3500);
@@ -2463,7 +2463,7 @@ function pushExam(t, isNew) {
 function pushHw(task, isNew) {
   if (!isNew) return;
   var ids = pushIds(function(u) { return hwIsForStudent(task, u); });
-  var k = HW_KINDS[hwKind(task)] || { title: 'Homework' };
+  var k = HW_KINDS[hwKind(task)] || { title: 'Assessment' };
   pushSend(ids, '📒 New ' + k.title + ': ' + (task.title || ''), task.dueAtMs ? 'Submit by ' + fmtDateTime(task.dueAtMs) + ' — or your login gets locked.' : 'Open the app to see it.', 'hw', 'h_' + task.id);
 }
 
@@ -2578,7 +2578,7 @@ function openPushSetup() {
   var st = '<li>';
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">🔔 Phone notifications (app closed too)</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
-    '<div style="padding:8px 10px; border-radius:10px; margin-bottom:10px; ' + (pushReady() ? 'background:rgba(22,163,74,0.14); border:1px solid #16a34a; color:#bbf7d0;">✅ <b>Set up.</b> New notices, exams (and "LIVE now" at the opening time) and homework reach the students\' phones even when the app is closed.' : 'background:rgba(245,158,11,0.12); border:1px solid #f59e0b; color:#fde68a;">⚠️ <b>Not set up yet</b> — 3 steps, one time only (about 15 minutes).') + '</div>' +
+    '<div style="padding:8px 10px; border-radius:10px; margin-bottom:10px; ' + (pushReady() ? 'background:rgba(22,163,74,0.14); border:1px solid #16a34a; color:#bbf7d0;">✅ <b>Set up.</b> New notices, exams (and "LIVE now" at the opening time) and assessment reach the students\' phones even when the app is closed.' : 'background:rgba(245,158,11,0.12); border:1px solid #f59e0b; color:#fde68a;">⚠️ <b>Not set up yet</b> — 3 steps, one time only (about 15 minutes).') + '</div>' +
     '<details' + (c.vapid ? '' : ' open') + ' class="card" style="padding:10px; margin-bottom:8px;"><summary style="cursor:pointer; font-weight:800;">① Web Push key from Firebase</summary><ol style="margin:6px 0 8px 18px; padding:0; line-height:1.8; font-size:0.86rem;">' +
       st + 'Press <b>🔗 Open Firebase</b> (your Firebase account).</li>' +
       st + 'Scroll to <b>Web configuration</b> → <b>Web Push certificates</b> → press <b>Generate key pair</b>.</li>' +
@@ -2722,7 +2722,7 @@ window.onCloudSetting = function(id, data, pending) {
     var picWas = cloud.picnicOpen;
     cloud.picnicOpen = d.picnicOpen !== false;   // 🎉 picnic vote open (default) / stopped by the teacher
     if (cloud.role === 'student' && picWas !== undefined && picWas !== cloud.picnicOpen && studentTab === 'home') setTimeout(function() { renderStudentDashContent(true); }, 200);
-    // ⏰ the teacher saved / changed a homework (e.g. a new closing time): read the homework list again now
+    // ⏰ the teacher saved / changed an assessment (e.g. a new closing time): read the assessment list again now
     if (d.hwVer && cloud.hwVer && d.hwVer !== cloud.hwVer && !pending) setTimeout(function() { loadHw(true); }, 300);
     cloud.hwVer = d.hwVer || cloud.hwVer || 1;
     if (cloud.role === 'student') setTimeout(function() { pushRegister(false); }, 5000);
@@ -2786,7 +2786,7 @@ window.onCloudReady = function() {
     if (!window._rankTimer) window._rankTimer = setInterval(publishRankers, 120000);
     // 🔒 miss lock: checked a little after opening, then every 10 minutes while the teacher's app is open
     setTimeout(function() { runMissCheck(true); }, 8000);
-    setTimeout(feeRemindRun, 25000); if (!window._feeRTimer) window._feeRTimer = setInterval(feeRemindRun, 1800000);   // 💳 fee reminder push (10th–15th)
+    setTimeout(feeRemindRun, 25000); setTimeout(asmtRemindRun, 40000); if (!window._feeRTimer) window._feeRTimer = setInterval(function() { feeRemindRun(); asmtRemindRun(); }, 1800000);   // 💳 fee reminder push (10th–15th)
     setTimeout(autoGalleryToDrive, 12000);   // ☁️ slideshow photos → Google Drive by themselves (when the Drive script allows it)
     setTimeout(shrinkGalleryInDb, 30000);    // 🪶 photos still in the database: made light (~45 KB)
     if (!window._missTimer) window._missTimer = setInterval(function() { runMissCheck(false); }, 600000);
@@ -2794,7 +2794,7 @@ window.onCloudReady = function() {
     showScreen('view-student-dash');
     renderStudentDashContent();
     startAttemptWatch();
-    loadHw(false);                                   // homework data also feeds the 🔒 miss count
+    loadHw(false);                                   // assessment data also feeds the 🔒 miss count
     setTimeout(function() { loadPyq(false); }, 4000);   // 📹 the class-video list (for the NEW count in the menu)
     setTimeout(checkStudentMissLock, 6000);
     if (!examState) greetAfterLogin();
@@ -2803,7 +2803,7 @@ window.onCloudReady = function() {
 
 function cloudAuthMessage(code) {
   if (code === 'student-not-registered') return 'This WhatsApp number is not registered yet. Please contact your teacher.';
-  if (code === 'student-wrongpdf-locked') return '🔒 Your login is locked because you sent a wrong PDF (not your homework) twice. Please meet your teacher — only your teacher can open it again.';
+  if (code === 'student-wrongpdf-locked') return '🔒 Your login is locked because you sent a wrong PDF (not your assessment) twice. Please meet your teacher — only your teacher can open it again.';
   if (code === 'student-miss-locked') return '🔒 Your login is locked because you did not take several online tests in a row. Please meet your teacher — only your teacher can open it again.';
   if (code === 'student-inactive') return 'Your account is not active. Please contact your teacher.';
   if (code === 'student-passed-out') return 'Your batch has passed out, so this app is now closed for you. Please contact your teacher if you need access.';
@@ -2918,7 +2918,7 @@ setTimeout(function() {
   if (!o || (o.style.display === 'none' && !quickBooted)) return;   // a quick-opened student page still waiting also gets the help
   var btns = '<br><br><button type="button" class="btn btn-red" onclick="location.reload()">🔄 Try again</button> <button type="button" class="btn btn-slate" onclick="cloudRepair()">🧹 Repair and open</button>';
   cloudOverlay(true, '<div style="font-size:2.2rem;">🐢</div>' + (window.FBAPI ? '<b>The portal is taking longer than usual.</b><br>If the portal is open in another tab, close that tab, then press Try again.' : '<b>The internet seems slow or off.</b><br>Please check your internet (Wi-Fi / mobile data), then press Try again.') + btns +
-    '<div style="font-size:0.78rem; opacity:0.75; margin-top:10px;">🧹 Still not opening? Press Repair. Nothing is lost: your marks, homework and login stay safe.</div>');
+    '<div style="font-size:0.78rem; opacity:0.75; margin-top:10px;">🧹 Still not opening? Press Repair. Nothing is lost: your marks, assessment and login stay safe.</div>');
 }, 15000);
 // clears the browser's saved copy of the data (not the login), then opens again
 async function cloudRepair() {
@@ -3948,7 +3948,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261210194944';
+var APP_BUILD = '20261210200326';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -4800,7 +4800,7 @@ function renderAdminDashContent() {
       '<h3 style="margin:0 0 14px 0;">⚡ Quick Teacher Actions</h3>' +
       '<div class="qa-grid">' +
         '<button type="button" onclick="switchAdminTab(\'inputq\')" class="btn btn-amber">📥 Input Question (Copy AI Prompt)</button>' +
-        '<button type="button" onclick="hwDetail=null; switchAdminTab(\'hw\')" class="btn btn-green">📝 Homework &amp; Assignments</button>' +
+        '<button type="button" onclick="hwDetail=null; switchAdminTab(\'hw\')" class="btn btn-green">📝 Assessments</button>' +
         '<button type="button" onclick="switchAdminTab(\'qbank\')" class="btn btn-purple">📁 Open Classes &amp; Folders</button>' +
         '<button type="button" onclick="openExamBuilderModal(null)" class="btn btn-red">🎲 Create Exam (Marks / Timer / AI)</button>' +
         '<button type="button" onclick="switchAdminTab(\'students\'); openStudentAdmissionModal(null);" class="btn btn-green">🎓 + New Student Admission</button>' +
@@ -7112,16 +7112,16 @@ function deleteNotice(id) {
 // ---------------- STUDENT APP (phone-style: Home / Notices / About / Fees) ----------------
 var studentTab = 'home';   // after login the student sees their own home page first
 
-// 🚦 a closed portal: which page may still open. Homework missed → Homework AND Fees (to pay / see the receipt)
+// 🚦 a closed portal: which page may still open. Assessment missed → Assessment AND Fees (to pay / see the receipt)
 function gateAllows(g, tab) { return !g || tab === g.tab || (g.tab === 'hw' && tab === 'fees'); }
 function setStudentTab(t) {
-  // 🚦 fees due / homework missed: only that one page opens (logout and the menu still work)
+  // 🚦 fees due / assessment missed: only that one page opens (logout and the menu still work)
   var g = stuGate();
   if (g && !gateAllows(g, t)) { showToast(g.msg, 'error'); t = g.tab; }
   hwVisitMarked = false;
   if (t === 'tests' || t === 'completed') markCheckedSeen('ex');
   studentTab = t;
-  keepAwake(t === 'hw');   // reading / uploading homework: the screen stays on
+  keepAwake(t === 'hw');   // reading / uploading assessment: the screen stays on
   renderStudentDashContent();
   window.scrollTo(0, 0);
 }
@@ -7141,7 +7141,7 @@ var SD_ITEMS = [
   ['📝', 'Test', 'tests', '#ef4444'],
   ['✅', 'Completed Test', 'completed', '#16a34a'],
   ['🏆', 'Ranker', 'ranker', '#eab308'],
-  ['📒', 'Homework & Assignments', 'hw', '#65a30d'],
+  ['📒', 'Assessment & Assessments', 'hw', '#65a30d'],
   ['📚', 'PYQ (Previous Year)', 'pyq', '#6366f1'],
   ['💬', 'Chat with Teacher', 'chat', '#0284c7'],
   [null, 'Study material'],
@@ -7502,7 +7502,7 @@ function sdExtraTabHtml(u, uClass) {
 }
 
 
-// 🏠 the student's Home: only what needs doing now — exams open now, and homework / assignments still to submit
+// 🏠 the student's Home: only what needs doing now — exams open now, and Assessments still to submit
 function stuHomeTodoHtml(u, allTests) {
   var live = allTests.filter(function(t) { var k = studentExamStatus(t).key; return k === 'live' || k === 'open'; });
   var hwDue = [];
@@ -7526,7 +7526,7 @@ function stuHomeTodoHtml(u, allTests) {
     }).join('');
   }
   if (!h) h = (!hwCache || !hwMineCache) ? '<div class="card"><p style="color:var(--text-muted); margin:0;">Loading…</p></div>'
-    : '<div class="card" style="text-align:center; padding:22px 14px;"><div style="font-size:2.2rem;">✅</div><b>Nothing due right now</b><div style="font-size:0.82rem; color:var(--text-muted); margin-top:4px;">When an exam opens or new homework comes, it shows here.</div></div>';
+    : '<div class="card" style="text-align:center; padding:22px 14px;"><div style="font-size:2.2rem;">✅</div><b>Nothing due right now</b><div style="font-size:0.82rem; color:var(--text-muted); margin-top:4px;">When an exam opens or new assessment comes, it shows here.</div></div>';
   return h;
 }
 // 💳 fee receipts the student has not opened yet (a new payment recorded by the teacher)
@@ -7567,7 +7567,7 @@ function updateStudentNav(unread) {
     homeN = testN + hwPendingCount(u);
   } catch (e) {}
   navBadge('nav-home-badge', studentTab === 'home' ? 0 : homeN);
-  // 🔴 blinking numbers: exams open now • homework / assessment to submit (or newly checked)
+  // 🔴 blinking numbers: exams open now • assessment / assessment to submit (or newly checked)
   navBadge('nav-test-badge', testN);
   navBadge('nav-hw-badge', studentTab === 'hw' ? 0 : hwN);
   // 🏫 About = the institute's own logo
@@ -7666,11 +7666,11 @@ function renderStudentDashContent(live) {
   var seen = getNoticeSeen();
   var unread = notices.filter(function(n) { return Number(n.createdAt || 0) > seen; }).length;
   var gate = stuGate();
-  if (gate && !gateAllows(gate, studentTab)) studentTab = gate.tab;        // 🚦 the closed portal shows only the Fees / Homework page
-  // (on the Fees page during a homework lock: a short line instead of the big lock notice)
+  if (gate && !gateAllows(gate, studentTab)) studentTab = gate.tab;        // 🚦 the closed portal shows only the Fees / Assessment page
+  // (on the Fees page during an assessment lock: a short line instead of the big lock notice)
   var html = !gate ? '' : (studentTab === gate.tab ? gate.html
-    : '<div class="card" style="border:2px solid #dc2626; background:rgba(220,38,38,0.12); color:#fecaca; padding:10px 14px;">🔒 Your portal is locked — only <b>Homework</b> and <b>Fees</b> open. <button type="button" class="btn btn-red btn-sm" style="margin-left:6px;" onclick="setStudentTab(\'hw\')">📒 Go to Homework</button></div>');
-  if (!gate) html = feeRemindHtml() + html;         // 💳 the fee reminder (10th–15th), every day until the fee is recorded
+    : '<div class="card" style="border:2px solid #dc2626; background:rgba(220,38,38,0.12); color:#fecaca; padding:10px 14px;">🔒 Your portal is locked — only <b>Assessment</b> and <b>Fees</b> open. <button type="button" class="btn btn-red btn-sm" style="margin-left:6px;" onclick="setStudentTab(\'hw\')">📒 Go to Assessment</button></div>');
+  if (!gate) html = asmtRemindHtml() + feeRemindHtml() + html;         // 💳 the fee reminder (10th–15th), every day until the fee is recorded
 
   if (studentTab === 'notices') {
     html += '<div class="page-title">📢 Notice Board</div>';
@@ -9960,13 +9960,13 @@ function openRankView(id) {
   document.getElementById('row-editor-modal').classList.remove('hidden');
 }
 
-// ---- 📒 homework rank lists: from the teacher's checked copies (% done correctly), class by class ----
+// ---- 📒 assessment rank lists: from the teacher's checked copies (% done correctly), class by class ----
 // saved like the exam lists (rankers/hw_<task>__<class>: short names, %, grade — no numbers); students see their class
 var hwRankKey = {};
 function hwPublishRank(d) {
   d = d || hwDetail;
   if (!d || !d.task || cloud.role !== 'admin' || !window.FBAPI || !FBAPI.rankSave || !rankAutoOn()) return;
-  var t = d.task, k = HW_KINDS[hwKind(t)] || { title: 'Homework' }, tid = 'hw_' + t.id, groups = {};
+  var t = d.task, k = HW_KINDS[hwKind(t)] || { title: 'Assessment' }, tid = 'hw_' + t.id, groups = {};
   hwStudentsOf(t).forEach(function(u) { var g = u.studentClass || u.batch || 'Class 12'; (groups[g] = groups[g] || []).push(u); });
   var save = [];
   Object.keys(groups).forEach(function(g) {
@@ -9993,7 +9993,7 @@ function myRankIn(testId) {
   var me = (d.list || []).find(function(x) { return x.k === rankCode(currentUser.id, testId); });
   return me ? { d: d, me: me } : { d: d, me: null };
 }
-// a small rank card on an exam / homework card — tap it for the full list (🏆 Ranker)
+// a small rank card on an exam / assessment card — tap it for the full list (🏆 Ranker)
 function rankCardHtml(testId, waitText) {
   if (cloud.role !== 'student' || !currentUser) return '';
   loadStudentRanks(currentUser);
@@ -10037,7 +10037,7 @@ function studentRankerHtml(u) {
   var me = (d.list || []).find(function(x) { return x.k === myK; });
   var card = me
     ? '<div class="rk-me r' + Math.min(me.r, 4) + '"><div class="rk-medal">' + (medalOf(me.r) || '🎖️') + '</div><div><div class="rk-big">Rank #' + me.r + ' <small>of ' + d.n + '</small></div><div class="rk-sub">' + (d.kind === 'hw' ? esc((hwGrade(me.p) || {}).label || me.gr || '') :me.s + ' / ' + me.m + ' marks • ' + Math.round(me.p) + '%') + ' • class average ' + pctTxt(d.avg) + '</div></div></div>'
-    : '<div class="card"><p style="margin:0; color:var(--text-muted);">' + (d.kind === 'hw' ? 'Your copy of this homework is not in the list (not submitted / not checked yet).' : 'You did not take this exam.') + '</p></div>';
+    : '<div class="card"><p style="margin:0; color:var(--text-muted);">' + (d.kind === 'hw' ? 'Your copy of this assessment is not in the list (not submitted / not checked yet).' : 'You did not take this exam.') + '</p></div>';
   var rows = (d.list || []).map(function(x) {
     return '<div class="rk-row' + (x.k === myK ? ' me' : '') + '"><span class="rk-r">' + (medalOf(x.r) || '#' + x.r) + '</span><span class="rk-nm">' + esc(x.nm) + (x.k === myK ? ' <b>(you)</b>' : '') + '</span><span class="rk-s">' + (d.kind === 'hw' ? esc(String((hwGrade(x.p) || {}).label || x.gr || '').replace(/^\S+\s/, '')) : x.s + ' / ' + x.m) + '</span><span class="rk-p">' + (d.kind === 'hw' ? '' : Math.round(x.p) + '%') + '</span></div>';
   }).join('');
@@ -10959,7 +10959,7 @@ function openPassOutModal(preIds) {
 }
 
 // ================= ⬆️ NEW SESSION: every student goes up one class (Class 9 → 10, 10 → 11, 11 → 12) =================
-// Nothing else changes: login, results, fees, homework stay. A student kept back is unticked. One tap undoes it.
+// Nothing else changes: login, results, fees, assessment stay. A student kept back is unticked. One tap undoes it.
 var promoSel = null;   // { id: true/false }
 function promoNext(cls) { var m = String(cls || '').match(/^Class\s*(\d{1,2})$/i); if (!m) return ''; var n = Number(m[1]) + 1; return n <= 12 ? 'Class ' + n : ''; }
 function openPromoteModal() {
@@ -10974,7 +10974,7 @@ function openPromoteModal() {
   var total = stus.filter(function(u) { return promoSel[u.id] && promoNext(u.studentClass || u.batch || ''); }).length;
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">⬆️ New session — move students up a class</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
-    '<p style="margin:0 0 10px 0; font-size:0.84rem; color:var(--text-muted);">Every ticked student goes to the next class. Their login, exam results, fees and homework stay as they are. Untick a student who stays in the same class. West Bengal board: Class 11 starts at Sem I, Class 12 at Sem III. Class 12 does not move up — pass them out with “🎓 Pass Out” if they have finished.</p>' +
+    '<p style="margin:0 0 10px 0; font-size:0.84rem; color:var(--text-muted);">Every ticked student goes to the next class. Their login, exam results, fees and assessment stay as they are. Untick a student who stays in the same class. West Bengal board: Class 11 starts at Sem I, Class 12 at Sem III. Class 12 does not move up — pass them out with “🎓 Pass Out” if they have finished.</p>' +
     order.map(function(c) {
       var list = byCls[c], nx = promoNext(c);
       var on = list.filter(function(u) { return promoSel[u.id]; }).length;
@@ -11953,15 +11953,15 @@ function waExamResults(tid) {
   });
   waOpen('Results — ' + (t.title || 'exam'), items, { key: 'ex_' + tid, tags: [['done', '✅ Took it'], ['missed', '❌ Did not take it']] });
 }
-// 📒 one homework → every family (checked: %, grade • submitted • NOT submitted)
+// 📒 one assessment → every family (checked: %, grade • submitted • NOT submitted)
 function waHwReport() {
   var d = hwDetail; if (!d || !d.task) return;
-  var t = d.task, k = HW_KINDS[hwKind(t)] || { title: 'Homework' }, over = hwOverdue(t);
+  var t = d.task, k = HW_KINDS[hwKind(t)] || { title: 'Assessment' }, over = hwOverdue(t);
   var items = hwStudentsOf(t).map(function(u) {
     var s = d.subs[u.id], f = d.fb[u.id];
     var head = 'Dear Guardian,\n📒 *' + k.title + ': ' + (t.title || '') + '*\n👤 ' + (u.fullName || '') + '\n';
     if (f && f.status === 'checked' && f.wrongPdf && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) {
-      return { u: u, tag: 'missed', badge: '<span class="badge badge-hard">wrong PDF</span>', msg: head + '❌ Your ward sent a *different PDF* — not the questions of this homework. Please make sure the right homework is done and sent now.\n' + WRONG_PDF_WARN };
+      return { u: u, tag: 'missed', badge: '<span class="badge badge-hard">wrong PDF</span>', msg: head + '❌ Your ward sent a *different PDF* — not the questions of this assessment. Please make sure the right assessment is done and sent now.\n' + WRONG_PDF_WARN };
     }
     if (f && f.status === 'checked') {
       var p = hwPct(f, t), g = hwGrade(p);
@@ -11972,7 +11972,7 @@ function waHwReport() {
   });
   waOpen(k.title + ' — ' + (t.title || ''), items, { key: 'hw_' + t.id, tags: [['done', '✅ Submitted'], ['missed', '❌ Not submitted']] });
 }
-// ⚠️ everybody who MISSED work in the last N days (online exams not taken + homework not submitted), in one list
+// ⚠️ everybody who MISSED work in the last N days (online exams not taken + assessment not submitted), in one list
 async function waMissedAll(days) {
   days = days || 30;
   var since = Date.now() - days * 86400000;
@@ -11991,14 +11991,14 @@ async function waMissedAll(days) {
     });
     (tasks || []).forEach(function(t) {
       if (!t.dueAtMs || t.dueAtMs > Date.now() || t.dueAtMs < since || !hwIsForStudent(t, u)) return;
-      if (!hsubs.some(function(s) { return s.taskId === t.id && s.studentId === u.id; })) miss.push('📒 ' + ((HW_KINDS[hwKind(t)] || {}).title || 'Homework') + ': ' + (t.title || '') + ' (due ' + fmtDateShort(localDateStr(new Date(t.dueAtMs))) + ')');
+      if (!hsubs.some(function(s) { return s.taskId === t.id && s.studentId === u.id; })) miss.push('📒 ' + ((HW_KINDS[hwKind(t)] || {}).title || 'Assessment') + ': ' + (t.title || '') + ' (due ' + fmtDateShort(localDateStr(new Date(t.dueAtMs))) + ')');
     });
     if (!miss.length) return;
     items.push({ u: u, tag: 'missed', badge: '<span class="badge badge-hard">' + miss.length + ' missed</span>',
-      msg: 'Dear Guardian,\n⚠️ *' + (u.fullName || '') + '* has missed this work in the last ' + days + ' days:\n' + miss.map(function(m) { return '• ' + m; }).join('\n') + '\n\nPlease make sure your ward submits the homework and takes every online exam' + (missCfg().on ? ' — otherwise the student login gets locked' : '') + '.' });
+      msg: 'Dear Guardian,\n⚠️ *' + (u.fullName || '') + '* has missed this work in the last ' + days + ' days:\n' + miss.map(function(m) { return '• ' + m; }).join('\n') + '\n\nPlease make sure your ward submits the assessment and takes every online exam' + (missCfg().on ? ' — otherwise the student login gets locked' : '') + '.' });
   });
-  if (!items.length) { showToast('✅ Nobody missed any exam or homework in the last ' + days + ' days.', 'success'); return; }
-  if (!hwSubsLive) showToast('Note: the homework list is still loading — open 📒 Homework once for a complete list.', 'error');
+  if (!items.length) { showToast('✅ Nobody missed any exam or assessment in the last ' + days + ' days.', 'success'); return; }
+  if (!hwSubsLive) showToast('Note: the assessment list is still loading — open 📒 Assessment once for a complete list.', 'error');
   waOpen('Missed work — last ' + days + ' days', items, { key: 'missed_' + days });
 }
 // 📢 your own message to a whole class (each family gets it personally, with the student's name)
@@ -12034,11 +12034,11 @@ function waShareExam(tid) {
 }
 function waShareHw() {
   var d = hwDetail; if (!d || !d.task) return;
-  var t = d.task, k = HW_KINDS[hwKind(t)] || { title: 'Homework' };
+  var t = d.task, k = HW_KINDS[hwKind(t)] || { title: 'Assessment' };
   waShareText(k.title + ' announcement', '📒 *' + k.title.toUpperCase() + '* — ' + (t.title || '') + '\n' +
     (t.openAtMs ? '🟢 Upload opens: ' + fmtDateTime(t.openAtMs) + '\n' : '') + (t.dueAtMs ? '🔴 Submit by: *' + fmtDateTime(t.dueAtMs) + '*\n' : '') +
     (t.instructions ? '\n' + plainText(t.instructions).slice(0, 600) + '\n' : '') +
-    '\n👉 Do it in your notebook, then upload ONE PDF in the ACSM app → *Homework*.' + (missCfg().on ? '\n⚠️ Not submitting can lock your login.' : '') + waSign());
+    '\n👉 Do it in your notebook, then upload ONE PDF in the ACSM app → *Assessment*.' + (missCfg().on ? '\n⚠️ Not submitting can lock your login.' : '') + waSign());
 }
 // the teacher's WhatsApp centre (dashboard)
 function openWaCenter() {
@@ -12046,11 +12046,11 @@ function openWaCenter() {
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">📲 WhatsApp to guardians</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
     '<div style="display:grid; gap:8px;">' +
-      '<button type="button" class="btn btn-red" onclick="waMissedAll(30)">⚠️ Missed work alert (exams not taken + homework not submitted, last 30 days)</button>' +
+      '<button type="button" class="btn btn-red" onclick="waMissedAll(30)">⚠️ Missed work alert (exams not taken + assessment not submitted, last 30 days)</button>' +
       '<button type="button" class="btn btn-purple" onclick="waCustom()">📢 My own message to all guardians</button>' +
       '<div style="font-weight:800; margin-top:6px;">📝 Results of an exam:</div>' +
       tests.map(function(t) { return '<div style="display:flex; gap:6px;"><button type="button" class="btn btn-slate btn-sm" style="flex:1; text-align:left;" onclick="waExamResults(\'' + escA(t.id) + '\')">📊 ' + esc(t.title || '') + ' <span style="color:var(--text-muted);">' + esc(t.targetBatch || '') + '</span></button><button type="button" class="btn btn-teal btn-sm" title="Announce in a WhatsApp group" onclick="waShareExam(\'' + escA(t.id) + '\')">📣</button></div>'; }).join('') +
-      '<div style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">📒 For a homework: open it in <b>Homework</b> → <b>📲 Report to guardians</b> / <b>📣 Share to group</b>.<br>🔔 Exams and homework also reach the students\' phones as notifications (app closed too) once <b>🔔 Phone notifications</b> is set up: ' + (pushReady() ? '<b style="color:#86efac;">✅ set up</b>' : '<a href="#" style="color:#fcd34d;" onclick="openPushSetup(); return false;">⚠️ not set up — set it up</a>') + '.</div>' +
+      '<div style="font-size:0.78rem; color:var(--text-muted); margin-top:4px;">📒 For an assessment: open it in <b>Assessment</b> → <b>📲 Report to guardians</b> / <b>📣 Share to group</b>.<br>🔔 Exams and assessment also reach the students\' phones as notifications (app closed too) once <b>🔔 Phone notifications</b> is set up: ' + (pushReady() ? '<b style="color:#86efac;">✅ set up</b>' : '<a href="#" style="color:#fcd34d;" onclick="openPushSetup(); return false;">⚠️ not set up — set it up</a>') + '.</div>' +
     '</div>';
   document.getElementById('row-editor-modal').classList.remove('hidden');
 }
@@ -14224,7 +14224,7 @@ function examPoolOrdered(st) {
   return all;
 }
 
-// ---------- 👤 "only for chosen students": an exam / homework / assignment for one or a few students ----------
+// ---------- 👤 "only for chosen students": an exam / assessment for one or a few students ----------
 // The others do not get it at all; marks, remarks and results are read only by each student himself (Firestore rules).
 var onlyPick = {};   // key ('exam' / 'hw') → { on, sel: { phone: 1 }, redraw }
 function onlyPickInit(key, list, redraw) {
@@ -15053,7 +15053,7 @@ function sdAssignedTests(u, uClass) {
 function sdTestCard(t, sub) { return studentExamCardHtml(t); }
 
 // ---------------- GOOGLE DRIVE STORAGE ----------------
-// Big files (homework PDFs, PYQ / formula sheets) can live in the teacher's Google Drive instead
+// Big files (assessment PDFs, PYQ / formula sheets) can live in the teacher's Google Drive instead
 // of the database. Each Drive = one Google account running the small "ACSM Drive" Apps Script
 // web app; every class is linked to one Drive (e.g. 2 classes per account). The database keeps
 // only the file id and link.
@@ -15123,7 +15123,7 @@ var DRIVE_SCRIPT = String.raw`// ===============================================
 //  5. Paste that URL in the portal (☁️ Storage → + Add Drive) → 🔌 Test → 💾 Save.
 //
 //  Files are kept in:  My Drive / ACSM Portal Files /
-//       Homework / <Class> / <Year> / <Task> / <Student>.pdf
+//       Assessment / <Class> / <Year> / <Task> / <Student>.pdf
 //       Public / PYQ / <Class> / …     Public / Formula Sheets / <Class> / …
 //       Public / Gallery / …   (the photos of the About page slideshow — script version 2)
 //  Delete a year's folder in Drive whenever you no longer need it.
@@ -15166,7 +15166,7 @@ function folderOf(parts) {
   return f;
 }
 
-// homework: anyone with the portal can upload (only PDFs, only into Homework/…)
+// assessment: anyone with the portal can upload (only PDFs, only into Assessment/…)
 // public (PYQ / formula sheets): only with the admin key; students may read these
 // photo (script version 2): the gallery / slideshow photos — admin key only, JPEG / PNG, "anyone with the link can view"
 function upload(req) {
@@ -15176,7 +15176,7 @@ function upload(req) {
   const bytes = Utilities.base64Decode(String(req.data || ''));
   if (bytes.length > MAX_MB * 1024 * 1024) return { ok: false, error: 'file too big' };
   if (!(bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70)) return { ok: false, error: 'not a PDF' };
-  const folder = folderOf([isPublic ? 'Public' : 'Homework'].concat(req.path || []));
+  const folder = folderOf([isPublic ? 'Public' : 'Assessment'].concat(req.path || []));
   const name = clean(req.name).replace(/\.pdf$/i, '') + '.pdf';
   const old = folder.getFilesByName(name);
   while (old.hasNext()) old.next().setTrashed(true);     // a new upload replaces the old one
@@ -15279,7 +15279,7 @@ function renderAdminDriveContent() {
   document.getElementById('admin-body-content').innerHTML =
     '<div class="card card-blue">' +
       '<h2 style="margin:0 0 4px 0; font-size:1.25rem;">☁️ Google Drive Storage</h2>' +
-      '<p style="margin:0 0 10px 0; font-size:0.84rem; color:var(--text-muted);">Keep the big PDF files in your Google Drive instead of the database. Each Google account gives 15 GB free — e.g. one account for every two classes. The students\' homework PDFs go straight into the Drive of their class; PYQ / formula sheets go into the Drive you choose below.</p>' +
+      '<p style="margin:0 0 10px 0; font-size:0.84rem; color:var(--text-muted);">Keep the big PDF files in your Google Drive instead of the database. Each Google account gives 15 GB free — e.g. one account for every two classes. The students\' assessment PDFs go straight into the Drive of their class; PYQ / formula sheets go into the Drive you choose below.</p>' +
       '<details style="margin-bottom:10px;"><summary style="cursor:pointer; font-weight:800; color:#fcd34d;">📖 How to connect a Google Drive (5 minutes, once per account)</summary>' +
         '<ol style="font-size:0.84rem; line-height:1.8; color:#cbd5e1; margin:8px 0 0 0;">' +
           '<li>Press <b>📋 Copy the Drive script</b> below — your secret key is already inside it. <b>Do not change anything in it.</b></li>' +
@@ -15289,7 +15289,7 @@ function renderAdminDriveContent() {
           '<li>Copy the <b>Web app URL</b> (it ends with <b>/exec</b>), press <b>+ Add Drive</b> here, paste it, press <b>🔌 Test</b> → “✅ Connected”.</li>' +
           '<li>Do the same in every Google account (copy the script again each time — it is the same key), link every class to a Drive, then <b>💾 Save</b>.</li>' +
         '</ol>' +
-        '<p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0 0;">Files are kept in <i>My Drive / ACSM Portal Files / Homework / Class / Year / Task</i>. After a year simply delete that year\'s folder in Drive.</p>' +
+        '<p style="font-size:0.78rem; color:var(--text-muted); margin:6px 0 0 0;">Files are kept in <i>My Drive / ACSM Portal Files / Assessment / Class / Year / Task</i>. After a year simply delete that year\'s folder in Drive.</p>' +
       '</details>' +
       '<button type="button" class="btn btn-amber btn-sm" onclick="copyDriveScript()">📋 Copy the Drive script</button>' +
       '<div id="drive-key-state" style="font-size:0.78rem; color:#86efac; margin-top:6px;">' + (driveKey() ? '✅ Your secret key is saved — every copied script carries it.' : 'Your secret key is made the first time you copy the script.') + '</div>' +
@@ -15306,7 +15306,7 @@ function renderAdminDriveContent() {
       '<button type="button" class="btn btn-green btn-sm" onclick="driveDraft.list.push({id:\'drv_\'+Date.now(), name:\'Drive \'+(driveDraft.list.length+1), url:\'\'}); renderAdminDriveContent();">+ Add Drive</button>' +
     '</div>' +
     '<div class="card">' +
-      '<h3 style="margin:0 0 6px 0;">📁 Which class uses which Drive (homework)</h3>' + mapRows +
+      '<h3 style="margin:0 0 6px 0;">📁 Which class uses which Drive (assessment)</h3>' + mapRows +
       '<h3 style="margin:14px 0 6px 0;">📚 PYQ, Formula Sheets &amp; Books</h3>' +
       '<select class="select" style="max-width:320px;" onchange="driveDraft.pyqDrive=this.value">' + dOpts(c.pyqDrive) + '</select>' +
       '<p style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 12px 0;">New uploads go to this Drive. Papers uploaded earlier stay where they are.</p>' +
@@ -15888,23 +15888,23 @@ async function deletePyq(id) {
   } catch (e) { showToast('Could not delete: ' + ((e && e.code) || 'error'), 'error'); }
 }
 
-// ---------------- HOMEWORK & ASSIGNMENTS ----------------
+// ---------------- ASSESSMENT & ASSESSMENTS ----------------
 // The teacher gives a task (text and/or a question PDF) to a class; students upload their work as
 // ONE PDF. The teacher downloads the uploads (all, or a few at a time) as a ZIP, gets them checked
 // (e.g. by Claude / Gemini with the copied prompt), pastes the JSON reply, and every student sees
 // their marks, remark, mistakes and hints. Students who did not submit get a remark too.
-// Homework and Assignment: no marks — students see a word (Outstanding … Average); the teacher sees the %.
+// Assessment: no marks — students see a word (Outstanding … Average); the teacher sees the %.
 var HW_KINDS = {
-  homework: { icon: '🏠', title: 'Homework', plural: 'Homework', marks: false },
-  assignment: { icon: '📘', title: 'Assignment', plural: 'Assignments', marks: false }
+  // (the old separate Homework kind is gone: everything is an Assessment — old homework records open as assessments)
+  assignment: { icon: '📝', title: 'Assessment', plural: 'Assessments', marks: false }
 };
 var hwCache = null, hwLoading = false;
-var hwAdminKind = 'homework', hwClassFilter = 'ALL';
+var hwAdminKind = 'assignment', hwClassFilter = 'ALL';
 var hwDetail = null;        // teacher: { task, subs: {phone: sub}, fb: {phone: feedback} }
 var hwMineCache = null;     // student: { subs: {taskId: sub}, fb: {taskId: feedback} }
 var hwPreview = [];         // teacher: parsed AI feedback waiting to be saved
 
-function hwKind(t) { return t.kind === 'assignment' ? 'assignment' : 'homework'; }
+function hwKind(t) { return 'assignment'; }
 function hwIsForStudent(t, u) {
   if (Array.isArray(t.onlyFor) && t.onlyFor.length) return t.onlyFor.indexOf(u.id) !== -1;   // 👤 only for chosen students
   var uClass = u.studentClass || u.batch || 'Class 12';
@@ -15913,7 +15913,7 @@ function hwIsForStudent(t, u) {
   if (t.sem && t.sem !== 'ALL' && (boardGroup(u.board) !== 'WB' || u.semester !== t.sem)) return false;   // 📘 only one West Bengal semester
   return !t.cls || t.cls === 'ALL' || t.cls === uClass;
 }
-// "Class XII • WBCHSE • Semester IV" — who a homework / assessment is for, in words
+// "Class XII • WBCHSE • Semester IV" — who an assessment / assessment is for, in words
 function hwTargetText(t) {
   var c = !t.cls || t.cls === 'ALL' ? 'All classes' : t.cls;
   var out = [romanTxt ? romanTxt(c) : c];
@@ -15984,7 +15984,7 @@ function hwWindowText(t) {
 function missCfg() {
   var c = cloud.missCfg || {};
   return { on: !!c.on, n: Math.max(2, Number(c.n) || 3), since: Number(c.since) || 0,
-    // homework: lock after hwN missed (1 = the very first miss); hwOpen 'teacher' = only the teacher opens it again,
+    // assessment: lock after hwN missed (1 = the very first miss); hwOpen 'teacher' = only the teacher opens it again,
     // 'auto' = it opens by itself once the missed work is uploaded
     hwN: Math.max(1, Number(c.hwN) || 1), hwOpen: c.hwOpen === 'auto' ? 'auto' : 'teacher',
     redoBelow: c.redoBelow === undefined || c.redoBelow === null ? 70 : Math.max(0, Math.min(100, Number(c.redoBelow) || 0)),
@@ -15992,7 +15992,7 @@ function missCfg() {
     // 📋 all clear once the copies TOGETHER have this % of the questions done (right or nearly right); 0 = off (old rule)
     doneAt: c.doneAt === undefined || c.doneAt === null ? 90 : Math.max(0, Math.min(100, Number(c.doneAt) || 0)) };
 }
-// 📋 how much of the homework is DONE, all copies together: a question counts once it is right or nearly right
+// 📋 how much of the assessment is DONE, all copies together: a question counts once it is right or nearly right
 // (✔ ok / ≈ slip) in any copy — the redo merge carries the earlier copies' done questions into the newest table.
 // No question table → the % of the check.
 function hwCoverage(fb, t) {
@@ -16009,7 +16009,7 @@ function hwCoverage(fb, t) {
 function missLockWarnText() {
   var c = missCfg();
   if (!c.on) return '';
-  return '⚠️ Submit it now. If you do not submit your homework / assignments, your portal will be LOCKED and you will not be able to use your student login' + (c.hwOpen === 'teacher' ? ' until your teacher opens it again.' : '.');
+  return '⚠️ Submit it now. If you do not submit your Assessments, your portal will be LOCKED and you will not be able to use your student login' + (c.hwOpen === 'teacher' ? ' until your teacher opens it again.' : '.');
 }
 // how much of the work is right, in % (the teacher's own %, else marks, else the question table)
 function hwPct(f, t) {
@@ -16047,7 +16047,7 @@ function hwGradeBadge(f, t) {
 }
 // 🔁 checking a REDO copy: the student sends only the questions that were wrong. The questions that were already
 // correct in the earlier check stay correct ("✔ correct in your first copy") — they are not "not attempted" — and the
-// % / grade / redo rule then count the WHOLE homework. old = the earlier feedback of this student.
+// % / grade / redo rule then count the WHOLE assessment. old = the earlier feedback of this student.
 // "Q1(a)", "1a", "Q.1 (a)", "Question 1 a" → "1a" (the same question however it is written)
 function hwQKey(label) { return String(label || '').toLowerCase().replace(/^\s*q(?:uestion|ues|n)?\.?\s*(?:no\.?\s*)?/, '').replace(/[^0-9a-z]/g, ''); }
 // every question number in a text: "Q1–Q20" → 1…20, "Q4, Q7" → 4, 7
@@ -16135,7 +16135,7 @@ function hwMergeRedo(fbNew, old, sub, t) {
     var k = hwQKey(r.q);
     if (done[k] && !have[k]) { rows.push({ q: r.q, verdict: 'ok', note: '✔ correct in your first copy' }); have[k] = 1; carried++; }
     else if (near[k] && !have[k]) { rows.push({ q: r.q, verdict: 'slip', note: '≈ nearly right in your first copy' }); have[k] = 1; carried++; }
-    // 📋 still not done and not sent again: it stays in the table, so the % / coverage count the WHOLE homework
+    // 📋 still not done and not sent again: it stays in the table, so the % / coverage count the WHOLE assessment
     else if (!have[k] && r.verdict) { var was = fbVerdictOf(r.verdict); rows.push({ q: r.q, verdict: was === 'wrong' ? 'wrong' : 'skipped', note: 'still not done' }); have[k] = 1; filled++; }
   });
   rows.forEach(function(r) { if (r.box === undefined) delete r.box; if (r.page === undefined) delete r.page; });
@@ -16152,7 +16152,7 @@ function hwMergeRedo(fbNew, old, sub, t) {
   fbNew.nearQs = Object.keys(allNear);
   fbNew.redoRound = Number(old.redoRound || 0) + 1;
   if (carried || filled) {
-    // the % of the WHOLE homework (the AI's own % would count only the redo copy)
+    // the % of the WHOLE assessment (the AI's own % would count only the redo copy)
     var s = 0; rows.forEach(function(r) { var v = fbVerdictOf(r.verdict); s += v === 'ok' ? 1 : (v === 'slip' ? 0.5 : 0); });
     fbNew.pct = Math.round(s / rows.length * 100);
     fbNew.mergedFrom = carried;
@@ -16161,9 +16161,9 @@ function hwMergeRedo(fbNew, old, sub, t) {
   }
   return fbNew;
 }
-// ❌ WRONG PDF: the pages do not answer THIS task's questions (another exercise / another homework / anything else).
+// ❌ WRONG PDF: the pages do not answer THIS task's questions (another exercise / another assessment / anything else).
 // No marks, no hints, nothing about the questions — only: "do these questions and send the right PDF" + a warning.
-var WRONG_PDF_MSG = '❌ You sent a different PDF — it does not have the questions of this homework. First do THESE questions yourself and send the right PDF. Then you get your marks, and hints for the ones you cannot do.';
+var WRONG_PDF_MSG = '❌ You sent a different PDF — it does not have the questions of this assessment. First do THESE questions yourself and send the right PDF. Then you get your marks, and hints for the ones you cannot do.';
 var WRONG_PDF_WARN = '⚠️ Warning: if you send a wrong PDF on purpose twice, your profile will be LOCKED (suspended) until your teacher opens it.';
 function hwMarkWrongPdf(fb) {
   fb.wrongPdf = true;
@@ -16248,7 +16248,7 @@ function hwApplyRedoRule(fb, t) {
   return fb;
 }
 
-// how many homework / tests in a row (the latest ones) a student has missed
+// how many assessment / tests in a row (the latest ones) a student has missed
 // data: { tasks, subs: {taskId_phone: sub}, fb: {taskId_phone: fb}, tests, done: {testId_phone: 1} }
 function missStreaks(u, data) {
   var c = missCfg(), now = Date.now();
@@ -16330,10 +16330,10 @@ function feeRemindHtml() {
   if (window.FBAPI && FBAPI.isLoaded && !FBAPI.isLoaded('fees')) return '';
   var ym = feeRemindYm();
   if (!ym || !feeUnpaidFor(currentUser, ym)) return '';
-  // once a day a toast too (the card stays on the page all day)
+  // every 12 hours a message too (the card stays on the page)
   try {
-    var key = 'acsm_feeR_' + currentUser.id, today = localDateStr();
-    if (localStorage.getItem(key) !== today) { localStorage.setItem(key, today); setTimeout(function() { showToast('💳 Fee reminder: ' + feeRemindText(ym), 'error'); }, 1200); }
+    var key = 'acsm_feeR2_' + currentUser.id, lastT = Number(localStorage.getItem(key) || 0);
+    if (Date.now() - lastT >= 12 * 3600000) { localStorage.setItem(key, String(Date.now())); setTimeout(function() { showToast('💳 Fee reminder: ' + feeRemindText(ym), 'error'); }, 1200); }
   } catch (e) {}
   return '<div class="card" style="border:2px solid #f59e0b; background:rgba(245,158,11,0.14); color:#fde68a; margin-bottom:12px;">' +
     '<div style="font-size:1.02rem; font-weight:900;">💳 Fee reminder — ' + esc(ymLabel(ym)) + '</div>' +
@@ -16343,6 +16343,66 @@ function feeRemindHtml() {
 // 👩‍🏫 the teacher's portal: sends the phone reminder once a day (at the chosen hour) to everyone who has not paid,
 // for each remaining day up to the 15th. A day's list is replaced every time the teacher's app looks again, so a student
 // who has paid in between is dropped from the next message.
+// ===== 📝 Assessment reminder: from the opening time to the closing time, every 12 hours (09:00 and 21:00) =====
+var ASMT_HOURS = [9, 21];
+function asmtPending(u) {            // the open assessments this student has not submitted yet
+  if (!u || !hwCache || !hwMineCache) return [];
+  return hwCache.filter(function(t) {
+    return hwIsForStudent(t, u) && !hwNotOpenYet(t) && !hwOverdue(t) && !hwMineCache.subs[t.id];
+  });
+}
+function asmtRemindText(names, due) {
+  return 'Please submit your assessment' + (names ? ' “' + names + '”' : '') + (due ? ' before ' + fmtDateTime(due) : '') + ' — otherwise your portal may be locked.';
+}
+function asmtRemindHtml() {
+  if (cloud.role !== 'student' || !currentUser || examState) return '';
+  var list = asmtPending(currentUser);
+  if (!list.length) return '';
+  var first = list.slice().sort(function(a, b) { return Number(a.dueAtMs || 9e15) - Number(b.dueAtMs || 9e15); })[0];
+  // every 12 hours: a message too (the card stays on the page)
+  try {
+    var key = 'acsm_asmtR_' + currentUser.id, last = Number(localStorage.getItem(key) || 0);
+    if (Date.now() - last >= 12 * 3600000) { localStorage.setItem(key, String(Date.now())); setTimeout(function() { showToast('📝 Reminder: ' + asmtRemindText(first.title, first.dueAtMs), 'error'); }, 1500); }
+  } catch (e) {}
+  return '<div class="card" style="border:2px solid #f59e0b; background:rgba(245,158,11,0.14); color:#fde68a; margin-bottom:12px;">' +
+    '<div style="font-size:1.02rem; font-weight:900;">📝 Submit your assessment' + (list.length > 1 ? ' (' + list.length + ' pending)' : '') + '</div>' +
+    '<div style="margin-top:6px; font-size:0.9rem;">' + list.slice(0, 3).map(function(t) { return '• <b>' + esc(t.title) + '</b>' + (t.dueAtMs ? ' — closes ' + esc(fmtDateTime(t.dueAtMs)) : ''); }).join('<br>') + '</div>' +
+    '<div style="margin-top:6px; font-size:0.86rem;">If you do not submit it, your portal may be locked.</div>' +
+    '<button type="button" class="btn btn-amber btn-sm" style="margin-top:8px;" onclick="setStudentTab(\'hw\')">📝 Go to Assessments</button></div>';
+}
+// the teacher's portal schedules the phone message for each 09:00 / 21:00 slot between "opens" and "closes"
+// (a slot is replaced every time the teacher's app looks again, so a student who has submitted is dropped)
+var asmtRemindBusy = false;
+async function asmtRemindRun() {
+  if (cloud.role !== 'admin' || !cloud.ready || asmtRemindBusy || !pushReady() || !adminDataLoaded() || !hwCache || !hwSubsLive) return;
+  asmtRemindBusy = true;
+  try {
+    var users = DB.get(K.U).filter(isActiveStu), now = Date.now(), newSent = {}, sent = cloud.feeSent || {};
+    for (var ti = 0; ti < hwCache.length; ti++) {
+      var t = hwCache[ti];
+      if (!t.dueAtMs || t.dueAtMs <= now) continue;
+      var from = Math.max(now, Number(t.openAtMs || 0)), done = {};
+      hwSubsLive.forEach(function(s) { if (s.taskId === t.id) done[s.studentId] = 1; });
+      var ids = users.filter(function(u) { return hwIsForStudent(t, u) && !done[u.id]; }).map(function(u) { return u.id; });
+      if (!ids.length) continue;
+      for (var d = 0; d < 3; d++) for (var h = 0; h < ASMT_HOURS.length; h++) {
+        var base = new Date(); var at = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, ASMT_HOURS[h], 0, 0).getTime();
+        if (at < from || at >= t.dueAtMs) continue;
+        var later = at > now + 90000, key = 'a_' + t.id + '_' + at;
+        if (!later) { if (sent[key] || now - at > 3 * 3600000) continue; }   // the time has passed: sent already / too late
+        var r = await pushSend(ids, '📝 Submit your assessment', asmtRemindText(t.title, t.dueAtMs), 'hw', ('asmtR_' + t.id + '_' + at).replace(/[^A-Za-z0-9_]/g, ''), later ? at : now + 70000);
+        if (r && !sent[key]) newSent[key] = now;
+      }
+    }
+    if (Object.keys(newSent).length) {
+      var keep = {}, merged = Object.assign({}, cloud.feeSent || {}, newSent);
+      Object.keys(merged).forEach(function(k) { if (Number(merged[k]) > Date.now() - 20 * 86400000) keep[k] = merged[k]; });
+      cloud.feeSent = keep;
+      try { FBAPI.saveSetting('config', { feeSent: keep }); } catch (e) {}
+    }
+  } catch (e) { /* tried again later */ }
+  finally { asmtRemindBusy = false; }
+}
 var feeRemindBusy = false;
 // the teacher's list: who has not paid last month's fee yet (reminder days only), with a "send now" button
 function openFeeRemindModal() {
@@ -16353,7 +16413,7 @@ function openFeeRemindModal() {
   }).join('');
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><h3 style="margin:0;">💳 Fee reminder' + (fr.ym ? ' — ' + esc(ymLabel(fr.ym)) : '') + '</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
-    '<p style="font-size:0.82rem; color:var(--text-muted); margin:0 0 8px 0;">From the ' + feeDayWord(c.remindDay) + ' to the ' + feeDayWord(c.lockDay) + ' every unpaid student gets a card in the app and a phone notification once a day (at ' + c.remindHour + ':00). It goes out while your portal is open on any device. Set the days and hour in Settings → Miss rule → 💳 Fee lock.</p>' +
+    '<p style="font-size:0.82rem; color:var(--text-muted); margin:0 0 8px 0;">From the ' + feeDayWord(c.remindDay) + ' to the ' + feeDayWord(c.lockDay) + ' every unpaid student gets a card in the app and a phone notification every 12 hours (at ' + c.remindHour + ':00 and ' + ((c.remindHour + 12) % 24) + ':00). It goes out while your portal is open on any device. Set the days and hour in Settings → Miss rule → 💳 Fee lock.</p>' +
     '<button type="button" class="btn btn-amber btn-sm" style="margin-bottom:8px;" onclick="feeRemindNow()">🔔 Send the reminder now to all ' + fr.list.length + '</button>' +
     (rows || '<p style="color:#86efac;">✅ Everyone has paid.</p>');
   document.getElementById('row-editor-modal').classList.remove('hidden');
@@ -16370,11 +16430,11 @@ async function feeRemindRun() {
   feeRemindBusy = true;
   try {
     var sent = Object.assign({}, cloud.feeSent || {}), newSent = {};
-    for (var k = 0; k < 6; k++) {
-      var day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k, c.remindHour, 0, 0);
+    for (var k = 0; k < 12; k++) {   // 6 days × 2 slots (12 hours apart)
+      var day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + Math.floor(k / 2), c.remindHour + (k % 2) * 12, 0, 0);
       var info = feeRemindList(day);
       if (!info.ym) continue;
-      var ds = localDateStr(day);
+      var ds = localDateStr(day) + '_' + day.getHours();
       var at = day.getTime(), later = at > Date.now() + 90000;
       if (sent[ds] && !later) continue;                                // the time of this day has passed and it was already handled
       var ids = info.list.map(function(u) { return u.id; });
@@ -16416,7 +16476,7 @@ function feeDueMonths(u) {
 }
 function ymLabel(ym) { return (MONTH_NAMES[Number(ym.slice(5, 7)) - 1] || '') + ' ' + ym.slice(0, 4); }
 
-// 🚦 the student's gate: fees first, then homework. While it is closed only that one page opens.
+// 🚦 the student's gate: fees first, then assessment. While it is closed only that one page opens.
 function hwGateTaskIds() {
   if (cloud.role !== 'student' || !currentUser || !hwCache || !hwMineCache) return [];
   var ids = [], ml = currentUser.missLock;
@@ -16446,11 +16506,11 @@ function stuGate() {
   var byTeacher = missCfg().hwOpen === 'teacher';
   if (ids.length) {
     var names = ids.map(function(id) { var t = hwCache.find(function(x) { return x.id === id; }); return t ? t.title : ''; }).filter(Boolean);
-    return { tab: 'hw', ids: ids, msg: '🔒 Your portal is locked — submit your pending homework / assignment first.',
+    return { tab: 'hw', ids: ids, msg: '🔒 Your portal is locked — submit your pending Assessment first.',
       html: '<div class="card blink-live" style="border:3px solid #dc2626; background:rgba(220,38,38,0.16); color:#fecaca;">' +
         '<div style="font-size:1.35rem; font-weight:900; color:#fff; line-height:1.35;">🔒 YOUR PORTAL IS LOCKED</div>' +
-        '<div style="font-size:1.15rem; font-weight:900; color:#fde68a; margin-top:6px; line-height:1.4;">SUBMIT YOUR HOMEWORK COPY FIRST — then you can use your portal again.</div>' +
-        '<div style="font-size:1.08rem; font-weight:800; color:#fde68a; margin-top:4px; line-height:1.4;">আগে হোমওয়ার্ক কপি সাবমিট করো, তারপর তুমি তোমার পোর্টাল ব্যবহার করতে পারবে।</div>' +
+        '<div style="font-size:1.15rem; font-weight:900; color:#fde68a; margin-top:6px; line-height:1.4;">SUBMIT YOUR ASSESSMENT COPY FIRST — then you can use your portal again.</div>' +
+        '<div style="font-size:1.08rem; font-weight:800; color:#fde68a; margin-top:4px; line-height:1.4;">আগে অ্যাসেসমেন্ট কপি সাবমিট করো, তারপর তুমি তোমার পোর্টাল ব্যবহার করতে পারবে।</div>' +
         '<div style="margin-top:8px; font-size:0.9rem;">👇 Download the question below, write it in your copy, then press <b>📤 Upload</b>.</div>' +
         '<div style="margin-top:6px; font-size:0.9rem;">You did not submit: <b>' + names.map(esc).join(', ') + '</b>. Upload ' + (ids.length > 1 ? 'them' : 'it') + ' below (the upload is open for you even after the closing time).</div>' +
         '<div style="margin-top:6px; font-size:0.86rem; color:#fde68a;">' + (byTeacher
@@ -16518,17 +16578,17 @@ async function runMissCheck(force) {
         } else if (ml.readyAt) { delete ml.readyAt; changed = true; }
         return;
       }
-      if (st.hw >= c.hwN) {                                        // homework: only the Homework page opens until it is submitted
+      if (st.hw >= c.hwN) {                                        // assessment: only the Assessment page opens until it is submitted
         u.missLock = { at: Date.now(), kind: 'hw', hw: st.hw, tests: st.tests, tasks: st.hwIds };
-        locked.push((u.fullName || u.id) + ' (homework)'); changed = true;
+        locked.push((u.fullName || u.id) + ' (assessment)'); changed = true;
       }
     });
     if (changed) DB.set(K.U, users);
-    if (locked.length) showToast('🔒 Locked (missed homework / tests): ' + locked.join(', ') + '. See menu → ⚙️ Lock & grade setting.', 'error');
+    if (locked.length) showToast('🔒 Locked (missed assessment / tests): ' + locked.join(', ') + '. See menu → ⚙️ Lock & grade setting.', 'error');
     if (opened.length) showToast('🔓 Opened again (missed work submitted): ' + opened.join(', '), 'success');
     if (ready.length) showToast('✅ Missed work submitted — waiting for you to unlock: ' + ready.join(', ') + '. Menu → ⚙️ Lock & grade setting → 🔓 Unlock.', 'success');
   } catch (e) {
-    if (e && e.code === 'permission-denied') showToast('🔒 Miss lock could not read the homework records (permission denied). The Firestore rules need to allow the teacher to read hwsubs / hwfeedback.', 'error');
+    if (e && e.code === 'permission-denied') showToast('🔒 Miss lock could not read the assessment records (permission denied). The Firestore rules need to allow the teacher to read hwsubs / hwfeedback.', 'error');
   }
   missRunning = false;
 }
@@ -16556,13 +16616,13 @@ function missLockScreen(reasonHtml) {
     '<button type="button" class="btn btn-slate" onclick="logoutNow()">⎋ Logout</button></div>';
 }
 // ⏰ the lock works by itself also while the student stays logged in: every minute (and each time the app comes
-// back on screen) the closing times are checked again — the moment a homework's time is over without a
-// submission, the portal closes and only the Homework page opens. The homework list is fetched again every 10 minutes.
+// back on screen) the closing times are checked again — the moment an assessment's time is over without a
+// submission, the portal closes and only the Assessment page opens. The assessment list is fetched again every 10 minutes.
 var stuLockTick = 0;
 setInterval(function() {
   if (cloud.role !== 'student' || !currentUser || examState || document.hidden) return;
   stuLockTick++;
-  // 💰 the homework list is read again only once an hour (a new / changed homework arrives at once anyway: the
+  // 💰 the assessment list is read again only once an hour (a new / changed assessment arrives at once anyway: the
   // teacher's save sends "hwVer" through the live settings)
   if (!hwCache || stuLockTick % 60 === 0) loadHw(true); else checkStudentMissLock();
   // 📝 an exam that opened just now: the red number on "Tests" appears without a reload
@@ -16581,8 +16641,8 @@ document.addEventListener('visibilitychange', function() {
 });
 function checkStudentMissLock() {
   if (cloud.role !== 'student' || !currentUser || examState) return;
-  // missed tests: full lock (only the teacher opens it). Homework / fees: the gate opens only that page.
-  if (currentUser.missLock && currentUser.missLock.kind !== 'hw') { missLockScreen(currentUser.missLock.kind === 'wrongpdf' ? 'You sent a wrong PDF (not your homework) twice.' : 'You did not take ' + missCfg().n + ' online tests in a row.'); return; }
+  // missed tests: full lock (only the teacher opens it). Assessment / fees: the gate opens only that page.
+  if (currentUser.missLock && currentUser.missLock.kind !== 'hw') { missLockScreen(currentUser.missLock.kind === 'wrongpdf' ? 'You sent a wrong PDF (not your assessment) twice.' : 'You did not take ' + missCfg().n + ' online tests in a row.'); return; }
   var s = studentMissState();
   if (s && s.tests >= s.n) { missLockScreen('You did not take ' + s.n + ' online tests in a row.'); return; }
   var g = stuGate();
@@ -16598,12 +16658,12 @@ function missWarnHtml() {
   var s = studentMissState();
   if (!s) return '';
   var out = '';
-  // homework still open and not uploaded: the warning before the closing time
+  // assessment still open and not uploaded: the warning before the closing time
   if (hwCache && hwMineCache && currentUser) {
     var open = hwCache.filter(function(t) { return hwIsForStudent(t, currentUser) && !hwNotOpenYet(t) && !hwOverdue(t) && !hwMineCache.subs[t.id] && t.dueAtMs; });
     if (open.length && s.hw + 1 >= s.hwN) {
       out += '<div class="card blink-live" style="border:1px solid #dc2626; background:rgba(220,38,38,0.12); color:#fecaca;">' +
-        '⚠️ <b>Submit your homework on time!</b> ' + open.map(function(t) { return '“' + esc(t.title) + '” (by ' + fmtDateTime(t.dueAtMs) + ')'; }).join(', ') + '<br>' +
+        '⚠️ <b>Submit your assessment on time!</b> ' + open.map(function(t) { return '“' + esc(t.title) + '” (by ' + fmtDateTime(t.dueAtMs) + ')'; }).join(', ') + '<br>' +
         '<span style="font-size:0.86rem;">If you do not submit it, your portal will be <b>locked</b> and you will not be able to use your student login' + (missCfg().hwOpen === 'teacher' ? ' until your teacher opens it again' : '') + '.</span></div>';
     }
   }
@@ -16626,24 +16686,24 @@ function openMissRuleSetting() {
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;"><h3 style="margin:0;">⚙️ Lock &amp; grade setting <span style="font-size:0.7rem; color:var(--text-muted);">(teacher only)</span></h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
     '<div class="card" style="margin-bottom:12px;"><b>1. 🔒 Lock the student portal when work is not submitted</b>' +
-      '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">Not submitting before the closing time, or not doing a redo you asked for in time, is a miss. Only misses <b>after you switch this on</b> are counted. A locked student who logs in sees <b>only the Homework page</b> with “submit your work first”. The “not submitted” remark tells the students this too.</p>' +
+      '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">Not submitting before the closing time, or not doing a redo you asked for in time, is a miss. Only misses <b>after you switch this on</b> are counted. A locked student who logs in sees <b>only the Assessment page</b> with “submit your work first”. The “not submitted” remark tells the students this too.</p>' +
       '<label class="col-pill" style="cursor:pointer; display:inline-flex; margin-bottom:8px;"><input type="checkbox" id="mr-on"' + (c.on ? ' checked' : '') + '> Switch the lock ON</label>' +
       '<div class="grid-2">' +
-        '<div><label class="label">📝 Homework / assignments: lock after how many missed</label><input type="number" id="mr-hwn" class="input" min="1" max="10" value="' + c.hwN + '"></div>' +
+        '<div><label class="label">📝 Assessments: lock after how many missed</label><input type="number" id="mr-hwn" class="input" min="1" max="10" value="' + c.hwN + '"></div>' +
         '<div><label class="label">How the portal opens again</label><select id="mr-open" class="select">' +
           '<option value="teacher"' + (c.hwOpen === 'teacher' ? ' selected' : '') + '>Only when I (the teacher) unlock it</option>' +
           '<option value="auto"' + (c.hwOpen === 'auto' ? ' selected' : '') + '>By itself after the missed work is submitted</option></select></div>' +
         '<div><label class="label">🖥️ Online tests: full lock after how many missed in a row</label><input type="number" id="mr-n" class="input" min="2" max="10" value="' + c.n + '"></div>' +
         '<div><label class="label">Days given for a redo</label><input type="number" id="mr-days" class="input" min="1" max="30" value="' + c.redoDays + '"></div>' +
       '</div></div>' +
-    '<div class="card" style="margin-bottom:12px;"><b>2. Grade remark on checked homework</b>' +
+    '<div class="card" style="margin-bottom:12px;"><b>2. Grade remark on checked assessment</b>' +
       '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">🌟 <b>Excellent</b> = 100% • 👍 <b>Good</b> = 70% or more • 📘 <b>Average</b> = below 70% (gets the hints). The student sees it on the checked copy.</p>' +
       '<label class="label">Must correct &amp; submit again when below (%) — 0 = never</label><input type="number" id="mr-redo" class="input" min="0" max="100" value="' + c.redoBelow + '">' +
       '<p style="font-size:0.78rem; color:var(--text-muted); margin:0;">E.g. half done (50%) → the student gets the hints for the other half and has to submit the corrected work again.</p>' +
       '<label class="label" style="margin-top:10px;">📋 All clear when the copies TOGETHER have this % of the questions done (right or nearly right) — 0 = off</label><input type="number" id="mr-done" class="input" min="0" max="100" value="' + c.doneAt + '">' +
       '<p style="font-size:0.78rem; color:var(--text-muted); margin:0;">The first copy and the fixed copies are counted together. E.g. 90: 90% or more done → no more “submit again” message and no lock. Below it (e.g. only 50% done after two copies) → the student is told to submit again, otherwise the portal locks. When this is ON it decides instead of the % above.</p></div>' +
     '<div class="card" style="margin-bottom:12px;"><b>3. 💳 Fee lock</b>' +
-      '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 6px 0;">💳 <b>The fee of a month is paid in the NEXT month</b> (the fee for November in December). From the <b>reminder day (10th)</b> to the <b>last day (15th)</b> every unpaid student gets a reminder once a day — a card in the app and a phone notification at the hour below. After the last day that month counts as overdue. </p><p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">When the fee is due for these many months in a row, the student can log in but <b>only the 💳 Fees page opens</b> (with the message “pay your fees, then your portal opens”). It opens by itself as soon as you record the payment. A month is due after its due day.</p>' +
+      '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 6px 0;">💳 <b>The fee of a month is paid in the NEXT month</b> (the fee for November in December). From the <b>reminder day (10th)</b> to the <b>last day (15th)</b> every unpaid student gets a reminder every 12 hours — a card in the app and a phone notification (at the hour below and 12 hours later). After the last day that month counts as overdue. </p><p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">When the fee is due for these many months in a row, the student can log in but <b>only the 💳 Fees page opens</b> (with the message “pay your fees, then your portal opens”). It opens by itself as soon as you record the payment. A month is due after its due day.</p>' +
       '<label class="col-pill" style="cursor:pointer; display:inline-flex; margin-bottom:8px;"><input type="checkbox" id="fr-on"' + (fc.on ? ' checked' : '') + '> Switch the fee lock ON</label>' +
       '<div class="grid-3"><div><label class="label">Months due in a row</label><input type="number" id="fr-n" class="input" min="1" max="6" value="' + fc.n + '"></div>' +
       '<div><label class="label">Reminders start on (day)</label><input type="number" id="fr-rday" class="input" min="1" max="28" value="' + fc.remindDay + '"></div>' +
@@ -16662,9 +16722,9 @@ function openMissRuleSetting() {
     (locked.length ? locked.map(function(u) {
       var m = u.missLock || {};
       return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid #1e293b;">' +
-        '<span><b>' + esc(u.fullName || u.id) + '</b> ' + (m.kind === 'hw' ? '<span class="badge" style="background:#d97706; color:#fff;">📝 Homework page only</span>' : '<span class="badge" style="background:#dc2626; color:#fff;">🔒 Login locked</span>') +
+        '<span><b>' + esc(u.fullName || u.id) + '</b> ' + (m.kind === 'hw' ? '<span class="badge" style="background:#d97706; color:#fff;">📝 Assessment page only</span>' : '<span class="badge" style="background:#dc2626; color:#fff;">🔒 Login locked</span>') +
           (m.readyAt ? ' <span class="badge blink-live" style="background:#16a34a; color:#fff;">✅ Work submitted — unlock?</span>' : '') +
-          '<br><span style="font-size:0.74rem; color:var(--text-muted);">' + esc(u.studentClass || u.batch || '') + ' • since ' + fmtDateTime(m.at) + ' • missed: ' + (m.hw || 0) + ' homework, ' + (m.tests || 0) + ' tests' +
+          '<br><span style="font-size:0.74rem; color:var(--text-muted);">' + esc(u.studentClass || u.batch || '') + ' • since ' + fmtDateTime(m.at) + ' • missed: ' + (m.hw || 0) + ' assessment, ' + (m.tests || 0) + ' tests' +
           (m.kind === 'hw' ? (c.hwOpen === 'auto' ? ' — opens by itself after the upload' : (m.readyAt ? ' — submitted on ' + fmtDateTime(m.readyAt) + ', waiting for you' : ' — has not submitted yet')) : '') + '</span></span>' +
         '<button type="button" class="btn btn-green btn-sm" onclick="unlockMissStudent(\'' + escA(u.id) + '\')">🔓 Unlock</button></div>';
     }).join('') : '<p style="color:var(--text-muted); margin:0;">No student is locked.</p>');
@@ -16744,7 +16804,7 @@ var hwLoadSlow = false;
 // what to do when this computer's browser does not bring the list (the phone does): other tabs / the saved copy
 function hwSlowHelpHtml() {
   return '<div class="card" style="border:2px solid #f59e0b; background:rgba(245,158,11,0.10);">' +
-    '<div style="font-weight:900; color:#fde68a;">🐢 The homework list did not come on this computer</div>' +
+    '<div style="font-weight:900; color:#fde68a;">🐢 The assessment list did not come on this computer</div>' +
     '<ol style="margin:8px 0 10px 18px; padding:0; line-height:1.8; font-size:0.88rem; color:#fef3c7;">' +
       '<li>Close the <b>other tabs / windows</b> of this portal (only ONE may be open), then press 🔁 Try again.</li>' +
       '<li>Still not? Press <b>🧹 Repair</b> — it clears only the copy saved in this browser (your data stays safe in the cloud, you stay logged in) and opens again.</li>' +
@@ -16761,7 +16821,7 @@ window.__onOtherTab = function() {
   setTimeout(function() { if (typeof showToast === 'function') showToast('⚠️ This portal is open in ANOTHER tab / window too. It still works here, but please close one of them — one open window is faster.', 'error'); }, 2500);
 };
 if (window.__otherTab) window.__onOtherTab();
-// the server's homework list arrived after the saved one was shown: swap it in (and redraw only if it changed)
+// the server's assessment list arrived after the saved one was shown: swap it in (and redraw only if it changed)
 function hwFreshTasks(list) {
   if (cloud.role !== 'admin' || !Array.isArray(list)) return;
   var fresh = list.slice().sort(function(a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
@@ -16792,7 +16852,7 @@ function loadHw(force) {
       hwCache = hwCache || [];
       if (cloud.role === 'student') hwMineCache = hwMineCache || { subs: {}, fb: {} };
     }
-    showToast(e && e.code === 'app/slow' ? '🐢 The homework list did not come in 25 seconds — see the buttons on the page.' : 'Could not load homework' + (e && e.code === 'permission-denied' ? ' (publish the new Firestore rules).' : (e && e.code === 'resource-exhausted' ? ' — today\'s free Firebase limit is used up.' : '.')), 'error');
+    showToast(e && e.code === 'app/slow' ? '🐢 The assessment list did not come in 25 seconds — see the buttons on the page.' : 'Could not load assessment' + (e && e.code === 'permission-denied' ? ' (publish the new Firestore rules).' : (e && e.code === 'resource-exhausted' ? ' — today\'s free Firebase limit is used up.' : '.')), 'error');
   }).then(function() {
     hwLoading = false;
     if (cloud.role === 'admin') { updateWorkAlerts(); if (currentAdminTab === 'dash' && document.getElementById('row-editor-modal').classList.contains('hidden')) renderAdminDashContent(); }
@@ -16804,7 +16864,7 @@ function loadHw(force) {
 
 // ===== teacher: list of tasks =====
 function renderAdminHwContent() {
-  // the Homework page needs the "checked or not" list (for the 🆕 / 🔁 counts): read once per session, a little later
+  // the Assessment page needs the "checked or not" list (for the 🆕 / 🔁 counts): read once per session, a little later
   // (so the page itself and the copies open first)
   if (!hwFbLive) setTimeout(ensureHwFbLive, 2500);
   if (hwDetail) return renderHwDetail();
@@ -16846,11 +16906,11 @@ function renderAdminHwContent() {
   document.getElementById('admin-body-content').innerHTML =
     '<div class="card">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">' +
-        '<div><h3 style="margin:0;">📝 Homework &amp; Assignments</h3><p style="margin:2px 0 0 0; font-size:0.78rem; color:var(--text-muted);">Students upload their work as a PDF. Download them (all or a few), get them checked, paste the feedback — students see their mistakes, hints and your remark.</p></div>' +
+        '<div><h3 style="margin:0;">📝 Assessments</h3><p style="margin:2px 0 0 0; font-size:0.78rem; color:var(--text-muted);">Students upload their work as a PDF. Download them (all or a few), get them checked, paste the feedback — students see their mistakes, hints and your remark.</p></div>' +
         '<button type="button" class="btn btn-green" onclick="openHwTaskModal(null)">+ New ' + k.title + '</button>' +
       '</div>' +
       hwCheckBannerHtml() +
-      '<div class="view-switch">' + tab('homework') + tab('assignment') + '</div>' +
+
       '<div style="margin:10px 0;"><select class="select" style="max-width:220px; margin:0;" onchange="hwClassFilter=this.value; renderAdminHwContent();">' + filtOpts + '</select></div>' +
       (hwCache ? '<div class="grid-2">' + (cards || '<div class="card"><p style="color:var(--text-muted); margin:0;">Nothing yet. Press “+ New ' + k.title + '”.</p></div>') + '</div>'
         : hwLoadSlow ? hwSlowHelpHtml() : '<p style="color:var(--text-muted);">Loading…</p>') +
@@ -16982,9 +17042,9 @@ async function saveHwTask(id, kind) {
       await FBAPI.hwQuestionSave(task.id, data);
     }
     await FBAPI.hwTaskSave(task);
-    pushHw(task, !old);         // 🔔 new homework → the students' phones
+    pushHw(task, !old);         // 🔔 new assessment → the students' phones
     var timeChanged = !!old && (Number(old.dueAtMs || 0) !== task.dueAtMs || Number(old.openAtMs || 0) !== task.openAtMs || (old.lateOk !== false) !== task.lateOk);
-    // ⏰ every open student app reads the homework again at once (new date / time shows, lock follows it)
+    // ⏰ every open student app reads the assessment again at once (new date / time shows, lock follows it)
     FBAPI.saveSetting('config', { hwVer: Date.now() });
     closeModal();
     showToast(HW_KINDS[kind].title + ' saved' + (timeChanged ? ' — ⏰ new time: ' + hwWindowText(task) + '. Students see it at once.' : ' — ' + (task.onlyFor ? 'only ' + onlyNames(task.onlyFor).join(', ') + ' can see it.' : 'it goes to ' + hwTargetText(task) + ' (' + hwStudentsOf(task).length + ' students).')), 'success');
@@ -16994,7 +17054,7 @@ async function saveHwTask(id, kind) {
     hwCache.sort(function(a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
     if (currentAdminTab === 'hw' && !hwDetail) renderAdminHwContent();
     if (hwLoading) setTimeout(function() { loadHw(true); }, 3000); else loadHw(true);
-    // a homework lock that came from this task is checked again with the new time
+    // an assessment lock that came from this task is checked again with the new time
     if (timeChanged && typeof runMissCheck === 'function') setTimeout(function() { runMissCheck(true); }, 1500);
   } catch (e) {
     btn.disabled = false;
@@ -17044,7 +17104,7 @@ async function reloadHwDetail(selectNew) {
     hwDetail.fb = {};
     r.feedback.forEach(function(f) { hwDetail.fb[f.studentId] = f; });
     hwDetail.fbLoading = false;
-    // the "checked or not" summary is kept right for this homework
+    // the "checked or not" summary is kept right for this assessment
     var meta = {}; (hwFbLive || []).forEach(function(x) { if (x.taskId === tid0) meta[x.studentId] = x; });
     var stale = r.feedback.filter(function(f) { var x = meta[f.studentId]; return !x || Number(x.checkedAt || 0) !== Number(f.checkedAt || 0) || Number(x.subAt || 0) !== Number(f.subAt || 0) || (x.status === 'missing') !== (f.status === 'missing'); });
     if (stale.length) hwFbMetaPut(stale);
@@ -17060,7 +17120,7 @@ async function reloadHwDetail(selectNew) {
   }
   hwDetail.loading = false;
   if (currentAdminTab === 'hw') renderHwDetail();
-  try { hwPublishRank(hwDetail); } catch (e) {}     // 🏆 the class rank list of this homework (students see it)
+  try { hwPublishRank(hwDetail); } catch (e) {}     // 🏆 the class rank list of this assessment (students see it)
   // 📄 checked copies whose marked pages (E1, E2 …) are not ready for the student yet: made now in the background
   var t = hwDetail.task, todo = [];
   Object.keys(hwDetail.fb).forEach(function(p) {
@@ -17171,7 +17231,7 @@ function renderHwDetail() {
           (Object.keys(d.fb).some(function(p) { return d.fb[p] && d.fb[p].status === 'checked'; }) ? '<button type="button" class="btn btn-amber btn-sm" onclick="openHwMarksModal()" title="Copies already checked: only the places of the ✔ ticks and ⭕ circles are found — the marks and feedback stay the same">📍 Ticks &amp; circles on checked copies</button>' : '') +
           (Object.keys(d.fb).length ? '<button type="button" class="btn btn-blue btn-sm" onclick="hwFeedbackPdf()">📄 Feedback PDF (all ' + Object.keys(d.fb).length + ')</button>' : '') +
           (hwOverdue(t) ? '<button type="button" class="btn btn-red btn-sm" onclick="hwRemarkMissing()">📝 Remark for not submitted</button>' : '') +
-          '<button type="button" class="btn btn-green btn-sm" onclick="waHwReport()" title="Each guardian gets this homework\'s result / a not-submitted warning on WhatsApp">📲 Report → guardians</button>' +
+          '<button type="button" class="btn btn-green btn-sm" onclick="waHwReport()" title="Each guardian gets this assessment\'s result / a not-submitted warning on WhatsApp">📲 Report → guardians</button>' +
           '<button type="button" class="btn btn-teal btn-sm" onclick="waShareHw()" title="An announcement for your class WhatsApp group">📣 Share to group</button>' +
         '</div>' +
         '<div id="hw-zip-status" style="font-size:0.8rem; color:var(--text-muted); margin-top:6px;"></div>' +
@@ -17246,7 +17306,7 @@ async function hwDownloadZip() {
     }
     setSt('Making the ZIP…');
     var blob = await zip.generateAsync({ type: 'blob' });
-    var name = 'ACSM_' + (asciiOnly(d.task.title).replace(/\s+/g, '_') || 'homework') + '_' + phones.length + '_sheets.zip';
+    var name = 'ACSM_' + (asciiOnly(d.task.title).replace(/\s+/g, '_') || 'assessment') + '_' + phones.length + '_sheets.zip';
     saveBlobAs(blob, name);
     setSt('✅ ' + name + ' downloaded' + (failed ? ' (' + failed + ' could not be read)' : '') + qPaperNote(d.task) + '.');
   } catch (e) {
@@ -17351,7 +17411,7 @@ async function hwApplyMarks() {
     } catch (e2) { lines.push('❌ ' + p + ': could not save'); }
   }
   if (btn) btn.disabled = false;
-  res.innerHTML = lines.join('<br>') || '<span style="color:#fca5a5;">No student of this homework was found in the reply.</span>';
+  res.innerHTML = lines.join('<br>') || '<span style="color:#fca5a5;">No student of this assessment was found in the reply.</span>';
   if (made.length) { queueMarkedPages(made); showToast('📍 Ticks & circles added for ' + made.length + ' student(s). The checked copies are being made again in the background.', 'success'); }
 }
 // the question numbers of a task, read from the teacher's question text ("1.", "Q2", "3)" at a line start) — [] if unclear
@@ -17401,7 +17461,7 @@ function hwCopyPrompt() {
     '3. An error may be reported ONLY if you can SEE it: "written" must copy the student\'s own words / numbers exactly as they appear on that page. If you cannot read a line clearly, do NOT call it wrong — write "could not read clearly" in the note.\n' +
     '4. Re-work every answer yourself. If the student\'s method or answer is right (even if different from yours, or written in another correct form), it is CORRECT. When in doubt, it is correct.\n' +
     '5. Before replying, check every error once more: is the question in this task? is the quoted line really on that page? If not — delete that error.\n' +
-    '6. WRONG PDF: if a student\'s handwritten pages do NOT answer the questions of THIS task (another exercise, another homework, another subject, blank or unrelated pages), set "wrongPdf": true for that student and give NO questions table, NO errors, NO hints, percent 0. Otherwise "wrongPdf": false.\n' +
+    '6. WRONG PDF: if a student\'s handwritten pages do NOT answer the questions of THIS task (another exercise, another assessment, another subject, blank or unrelated pages), set "wrongPdf": true for that student and give NO questions table, NO errors, NO hints, percent 0. Otherwise "wrongPdf": false.\n' +
     '7. HALF FIRST: if a student attempted FEWER than half of the task\'s questions, give hints ONLY for the questions they attempted — NO hint for a question they did not attempt. If they attempted half or more, give a full hint for EVERY question that is wrong, missing or not attempted.\n' +
     '8. MARKS ON THE PAGE (REQUIRED — the teacher\'s ✔ ticks and red ⭕ circles are drawn from them): for EVERY attempted question give "pdfPage", "page" and "box" around its FINAL ANSWER; for EVERY error give "pdfPage", "page" and "box" around the wrong line(s). Never leave them out for anything you can see on the paper.\n\n' +
     'For EACH student read their PDF and check every answer. Then reply with ONLY a JSON array (no other text, no markdown), one object per student. THE EXAMPLE BELOW ONLY SHOWS THE SHAPE — its questions and values are NOT from this task, never copy them:\n' +
@@ -17493,7 +17553,7 @@ function hwFeedbackHtml(f, t) {
   '</div>';
 }
 
-// ================= 📋 DETAILED CHECK REPORT (homework + exam sheets): overall result, question table,
+// ================= 📋 DETAILED CHECK REPORT (assessment + exam sheets): overall result, question table,
 // "errors in detail" (E1, E2 … — what is written / correct working / feedback) and general feedback =================
 var FB_VERDICT = { ok: '✓ Correct', slip: '! Slip', wrong: '✗ Wrong', skipped: '— Not attempted' };
 function fbVerdictOf(v, awarded, max) {
@@ -17573,7 +17633,7 @@ function fbCopyDetail(from, to) {
   ['overall', 'qtable', 'errors', 'strengths', 'advice'].forEach(function(k) { if (from && from[k] !== undefined) to[k] = from[k]; });
   return to;
 }
-// the part of the prompt that asks for the detailed report (shared by homework and exam prompts)
+// the part of the prompt that asks for the detailed report (shared by assessment and exam prompts)
 function fbDetailPromptRules() {
   return '- MATHS FORMAT (always, in EVERY text field — remark, overall, note, title, written, correct, feedback, pen, mistake, hint, missed, hints, strengths, advice): write every formula, number with a sign, variable, power, subscript, fraction, root, symbol and unit-with-maths in LaTeX inside \\( … \\) (KaTeX), e.g. \\(x_1 = \\frac{5}{2}\\), \\(\\sqrt{3}\\), \\(\\sin^2\\theta\\). Never write bare LaTeX outside \\( \\) (no lone \\frac, x_1, ^2), and never plain-text maths like x^2 or 1/2.\n' +
     '- "overall": 2–3 sentences on the whole sheet: how many answers are wrong and which, what is good.\n' +
@@ -18133,7 +18193,7 @@ async function stuOpenCheckedCopy(taskId) {
 }
 // ⬇ the checked copy itself as a PDF file (quick: it is only fetched, nothing is drawn)
 async function stuDownloadCheckedCopy(taskId) {
-  var t = (hwCache || []).find(function(x) { return x.id === taskId; }) || { title: 'homework' };
+  var t = (hwCache || []).find(function(x) { return x.id === taskId; }) || { title: 'assessment' };
   var f = hwMineCache && hwMineCache.fb[taskId];
   if (!f || !f.chkId) return;
   showToast('⬇ Downloading your checked copy…', 'success');
@@ -18143,7 +18203,7 @@ async function stuDownloadCheckedCopy(taskId) {
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
     var url = URL.createObjectURL(new Blob([arr], { type: 'application/pdf' }));
     var a = document.createElement('a');
-    a.href = url; a.download = String(t.title || 'homework').replace(/[\\\/:*?"<>|]+/g, ' ').trim() + ' - checked copy.pdf';
+    a.href = url; a.download = String(t.title || 'assessment').replace(/[\\\/:*?"<>|]+/g, ' ').trim() + ' - checked copy.pdf';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function() { URL.revokeObjectURL(url); }, 60000);
   } catch (e) { showToast('Could not download — check the internet and try again.', 'error'); }
@@ -18158,7 +18218,7 @@ async function teacherFullPdf(phone) {
     var data = await chkCopyData(f);
     var bin = atob(data.split(',')[1]), arr = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-    saveBlobAs(new Blob([arr], { type: 'application/pdf' }), asciiOnly((u.fullName || phone) + ' - ' + (d.task.title || 'homework')).replace(/[\\\/:*?"<>|]+/g, ' ').trim() + ' - checked.pdf');
+    saveBlobAs(new Blob([arr], { type: 'application/pdf' }), asciiOnly((u.fullName || phone) + ' - ' + (d.task.title || 'assessment')).replace(/[\\\/:*?"<>|]+/g, ' ').trim() + ' - checked.pdf');
   } catch (e) { showToast('Could not download — check the internet.', 'error'); }
 }
 // the student's checked-copy buttons under the feedback
@@ -18199,7 +18259,7 @@ async function runPgQueue() {
   }
   hwPgBusy = false;
   if (done) showToast('📄 Checked copies are ready for ' + done + ' student(s) — their own pages with the mistakes boxed (E1, E2 …).', 'success');
-  if (failed.length) showToast('📄 The marked pages could not be prepared for: ' + failed.join(', ') + '. Open the homework again to retry.', 'error');
+  if (failed.length) showToast('📄 The marked pages could not be prepared for: ' + failed.join(', ') + '. Open the assessment again to retry.', 'error');
 }
 // the print window of a feedback report (opened at once, filled when the pages are ready)
 var FB_PRINT_CSS = '@page{size:A4;margin:12mm} body{font-family:system-ui,"Segoe UI",Roboto,"Noto Sans Bengali",sans-serif;color:#111;font-size:12.5px;margin:0}' +
@@ -18332,7 +18392,7 @@ async function hwFeedbackPdf(phones) {
       }
       bytes = await all.save({ useObjectStreams: true });
     }
-    var fname = asciiOnly((phones.length === 1 ? name(phones[0]) + ' - ' : 'All students - ') + (t.title || 'homework')).replace(/[\\\/:*?"<>|]+/g, ' ').trim() + ' - checked.pdf';
+    var fname = asciiOnly((phones.length === 1 ? name(phones[0]) + ' - ' : 'All students - ') + (t.title || 'assessment')).replace(/[\\\/:*?"<>|]+/g, ' ').trim() + ' - checked.pdf';
     saveBlobAs(new Blob([bytes], { type: 'application/pdf' }), fname);
     showToast('✅ PDF ready' + (failed.length ? ' — could not make it for: ' + failed.map(esc).join(', ') + ' (check the internet and try again)' : '') + '.', failed.length ? 'error' : 'success');
   } catch (e) {
@@ -18488,7 +18548,7 @@ async function withCoverPdf(sheetDataUrl, info, questionPdf) {
   try { await add(sheetDataUrl); } catch (e) { withCoverPdf.lastOffset = 0; return sheetDataUrl; }   // a sheet that cannot be read at all: give it as it is
   return 'data:application/pdf;base64,' + (await out.saveAsBase64());
 }
-// the question paper PDF of a homework / assignment (empty if the task has none)
+// the question paper PDF of an Assessment (empty if the task has none)
 async function hwQuestionPdf(t) {
   if (!t || !t.hasPdf) return '';
   try {
@@ -18509,7 +18569,7 @@ function qPaperNote(t) {
 var hwNewFbIds = {};   // tasks whose feedback is new for the student (shown with 🆕 while the page is open)
 function fbSeenMap() { try { return JSON.parse(localStorage.getItem('acsm_fb_seen_' + (currentUser ? currentUser.id : '')) || 'null'); } catch (e) { return null; } }
 function fbSeenSave(m) { try { localStorage.setItem('acsm_fb_seen_' + (currentUser ? currentUser.id : ''), JSON.stringify(m)); } catch (e) {} }
-// checked homework / answer sheets the student has not looked at yet
+// checked assessment / answer sheets the student has not looked at yet
 function newCheckedForStudent() {
   if (!currentUser) return { hw: [], ex: [] };
   var seen = fbSeenMap();
@@ -18550,7 +18610,7 @@ function announceChecked() {
     miss.forEach(function(id) { seenM['miss_' + id] = Date.now(); });
     fbSeenSave(seenM);
     setTimeout(function() {
-      showHello('⚠️', 'Homework not submitted!', '<b>' + esc(mT.slice(0, 2).join(', ')) + '</b>' + (mT.length > 2 ? ' + ' + (mT.length - 2) + ' more' : '') + '<br>' +
+      showHello('⚠️', 'Assessment not submitted!', '<b>' + esc(mT.slice(0, 2).join(', ')) + '</b>' + (mT.length > 2 ? ' + ' + (mT.length - 2) + ' more' : '') + '<br>' +
         (fm.remark ? '💬 ' + esc(fm.remark) + '<br>' : '') + '<b>' + esc(fm.lockWarn || missLockWarnText() || 'Submit it now, otherwise your portal will be locked.') + '</b>', '#dc2626', '#7f1d1d', 8000);
     }, 3400);
     return;
@@ -18615,7 +18675,7 @@ function hwCheckJson() {
     var oldF0 = (hwDetail.fb || {})[p];
     if (hwIsRedo(oldF0, (hwDetail.subs || {})[p]) && !fbNew.redoRound && !(oldF0 && oldF0.wrongPdf)) fbNew.redoRound = Number((oldF0 || {}).redoRound || 0) + 1;
     if (oldF0 && oldF0.wrongPdf) fbNew.redoRound = 0;
-    // ❌ the checker found that this PDF is NOT this homework → no marks, no hints, a warning
+    // ❌ the checker found that this PDF is NOT this assessment → no marks, no hints, a warning
     if (it.wrongPdf === true || /^(true|yes)$/i.test(String(it.wrongPdf || it.wrongWork || ''))) hwMarkWrongPdf(fbNew);
     else hwHalfRule(fbNew, t);           // ✋ fewer than half tried → no hints for the questions not tried
     if (fbNew.wrongPdf) fbNew._wrongN = hwWrongPdfCount(p, t.id) + 1;   // shown in the preview (2nd time = lock)
@@ -18627,7 +18687,7 @@ function hwCheckJson() {
     '<div class="qb-table-wrap"><table class="qb-table"><thead><tr><th>Student</th>' + (k.marks ? '<th>Marks</th>' : '') + '<th>Remark</th><th>Found</th></tr></thead><tbody>' +
     hwPreview.map(function(f) {
       return '<tr><td><b>' + esc(byId[f.studentId].fullName) + '</b>' + (d.fb[f.studentId] ? '<br><span style="font-size:0.7rem; color:#fcd34d;">replaces old feedback</span>' : '') +
-        (f.wrongPdf ? '<br><span style="font-size:0.74rem; color:#fca5a5; font-weight:800;">❌ WRONG PDF (not this homework) — no hints, the student must send the right one' + (f._wrongN >= 2 ? ' • 🔒 ' + f._wrongN + 'nd time: the login will be LOCKED on save' : ' • warned (1st time)') + '</span>' : '') +
+        (f.wrongPdf ? '<br><span style="font-size:0.74rem; color:#fca5a5; font-weight:800;">❌ WRONG PDF (not this assessment) — no hints, the student must send the right one' + (f._wrongN >= 2 ? ' • 🔒 ' + f._wrongN + 'nd time: the login will be LOCKED on save' : ' • warned (1st time)') + '</span>' : '') +
         (f.halfRule ? '<br><span style="font-size:0.72rem; color:#fde68a;">✋ fewer than half tried — no hints for the questions not tried</span>' : '') +
         (f.mergedFrom ? '<br><span style="font-size:0.72rem; color:#6ee7b7;">🔁 redo copy: ' + f.mergedFrom + ' question(s) already correct in the first copy kept ✔ • whole work ' + f.pct + '%' + (f.resubmit ? ' — redo still needed' : ' — no more redo') + '</span>' : '') + (f.cover !== undefined ? '<br><span style="font-size:0.72rem; color:' + (f.needMore ? '#fca5a5' : '#86efac') + ';">📋 Done (all copies together): ' + f.cover + '%' + (f.needMore ? ' — must submit again' : ' — all clear') + '</span>' : '') + '</td>' +
         (k.marks ? '<td>' + (f.marks === null ? '—' : f.marks + ' / ' + t.maxMarks) + '</td>' : '') +
@@ -18676,7 +18736,7 @@ function openHwFeedbackModal(phone) {
     '<label class="label">Parts missed in an answer (one per line, start with the question: "Q2: the final check")</label><textarea id="hwf-missed" class="textarea" rows="2">' + escT((f.missed || []).join('\n')) + '</textarea>' +
     '<label class="label">Questions left out (e.g. Q4, Q7)</label><input type="text" id="hwf-skipped" class="input" value="' + escA((f.skipped || []).join(', ')) + '">' +
     '<label class="label">Hints (one per line; small steps like "Q2: Step 1: … Step 2: …")</label><textarea id="hwf-hints" class="textarea" rows="3">' + escT((f.hints || []).join('\n')) + '</textarea>' +
-    '<label class="col-pill" style="cursor:pointer; display:flex; margin:0 0 6px 0; border-color:#7f1d1d;"><input type="checkbox" id="hwf-wrong"' + (f.wrongPdf ? ' checked' : '') + '> <span>❌ <b>Wrong PDF</b> — these pages are NOT this homework (no marks, no hints; the student is warned; the 2nd time the login is locked)</span></label>' +
+    '<label class="col-pill" style="cursor:pointer; display:flex; margin:0 0 6px 0; border-color:#7f1d1d;"><input type="checkbox" id="hwf-wrong"' + (f.wrongPdf ? ' checked' : '') + '> <span>❌ <b>Wrong PDF</b> — these pages are NOT this assessment (no marks, no hints; the student is warned; the 2nd time the login is locked)</span></label>' +
     '<label class="col-pill" style="cursor:pointer; display:inline-flex; margin:0 0 10px 0;"><input type="checkbox" id="hwf-redo"' + (f.resubmit ? ' checked' : '') + '> 🔁 Ask the student to fix it and send again <span style="font-size:0.74rem; color:var(--text-muted);">(only after the FIRST check — after the fixed copy, or at 95%+, it is always “All clear”)</span></label>' +
     '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
       '<button type="button" class="btn btn-green" style="flex:1;" onclick="hwSaveManual(\'' + escA(phone) + '\')">💾 Save</button>' +
@@ -18731,7 +18791,7 @@ async function hwSaveManual(phone) {
   else fb.wrongPdf = false;
   hwApplyRedoRule(fb, t);     // 🏅 grade + 🔁 must redo when below the teacher's %
   if (fb.wrongPdf) hwWrongPdfRecord(phone, t);
-  if (fb.status === 'missing') fb.lockWarn = missLockWarnText() || '⚠️ Submit it now. If you do not submit your homework / assignments, your portal will be LOCKED and you will not be able to use your student login until your teacher opens it again.';
+  if (fb.status === 'missing') fb.lockWarn = missLockWarnText() || '⚠️ Submit it now. If you do not submit your Assessments, your portal will be LOCKED and you will not be able to use your student login until your teacher opens it again.';
   try {
     await FBAPI.hwFeedbackSave(fb);
     queueMarkedPages([{ t: t, phone: phone, f: fb, sub: d.subs[phone] }]);   // 📄 the report is prepared in the background
@@ -18786,7 +18846,7 @@ async function hwRemarkMissing() {
   var txt = prompt('Remark for the ' + missing.length + ' student(s) who did not submit (the lock warning is added by itself):', k.title + ' not submitted. Please complete it and submit it now.');
   if (txt === null) return;
   // ⚠️ every "not submitted" remark carries the lock warning
-  var warn = missLockWarnText() || '⚠️ Submit it now. If you do not submit your homework / assignments, your portal will be LOCKED and you will not be able to use your student login until your teacher opens it again.';
+  var warn = missLockWarnText() || '⚠️ Submit it now. If you do not submit your Assessments, your portal will be LOCKED and you will not be able to use your student login until your teacher opens it again.';
   for (var i = 0; i < missing.length; i++) {
     try {
       await FBAPI.hwFeedbackSave({ id: t.id + '_' + missing[i].id, taskId: t.id, studentId: missing[i].id, status: 'missing', marks: k.marks ? 0 : null, maxMarks: k.marks ? Number(t.maxMarks) : 0, remark: txt.trim(), lockWarn: warn, summary: '', mistakes: [], hints: [], checkedAt: Date.now() });
@@ -18804,7 +18864,7 @@ function hwPendingCount(u) {
 
 var hwVisitMarked = false;
 function renderStudentHwHtml(u) {
-  var head = '<div class="page-title">📝 Homework &amp; Assignments</div>';
+  var head = '<div class="page-title">📝 Assessments</div>';
   if (!hwCache || !hwMineCache) { loadHw(true); return head + '<div class="card"><p style="color:var(--text-muted); margin:0;">Loading…</p></div>'; }
   if (!hwVisitMarked) { hwVisitMarked = true; markCheckedSeen('hw'); }   // what is new is shown with 🆕 now, and counted as seen
   var mine = hwCache.filter(function(t) { return hwIsForStudent(t, u); });
@@ -18821,11 +18881,11 @@ function renderStudentHwHtml(u) {
     } else if (f && f.status === 'checked') {
       status = (hwNewFbIds[t.id] ? '<div class="fb-new blink-live">🆕 Your teacher has checked this — read the feedback below</div>' : '') +
         hwFeedbackHtml(f, t) +
-        rankCardHtml('hw_' + t.id, '') +      // 🏆 my place in the class for this homework
+        rankCardHtml('hw_' + t.id, '') +      // 🏆 my place in the class for this assessment
         // 📄 the same report the teacher gets: feedback + the student's own pages with the mistakes marked
         stuCheckedCopyHtml(t, f, s) +
         '<button type="button" class="btn btn-blue btn-sm" style="margin-top:8px;" onclick="studentHwReport(\'' + escA(t.id) + '\')">📄 Download full report (feedback' + (f.chkId || f.pgKey ? ' + your checked copy' : '') + ')</button>' +
-      (redoAsk && !redone ? '<div class="blink-live" style="margin-top:8px; background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; color:#fde68a;"><b>✏️ Fix these mistakes and send your work again.</b>' + (f.needMore && f.cover !== undefined ? '<div style="font-size:0.88rem; margin:4px 0 2px 0; color:#fff;">📋 Done so far (all your copies together): <b>' + f.cover + '%</b> of the questions. Do the rest — when <b>' + missCfg().doneAt + '%</b> is done, you need not send it again.</div>' : '') + '<div style="font-size:0.84rem; margin:2px 0 8px 0;">Use the hints above. Do ONLY the questions that were wrong or left out, then send those pages. The questions you got right are already counted — do not send them again.</div>' + (f.needMore && missCfg().on ? '<div style="font-size:0.84rem; font-weight:800; color:#fca5a5; margin:0 0 8px 0;">⚠️ You must submit this homework within ' + missCfg().redoDays + ' day(s) — otherwise your portal will be LOCKED.</div>' : '') + '<button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send my fixed work</button></div>' : '') +
+      (redoAsk && !redone ? '<div class="blink-live" style="margin-top:8px; background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; color:#fde68a;"><b>✏️ Fix these mistakes and send your work again.</b>' + (f.needMore && f.cover !== undefined ? '<div style="font-size:0.88rem; margin:4px 0 2px 0; color:#fff;">📋 Done so far (all your copies together): <b>' + f.cover + '%</b> of the questions. Do the rest — when <b>' + missCfg().doneAt + '%</b> is done, you need not send it again.</div>' : '') + '<div style="font-size:0.84rem; margin:2px 0 8px 0;">Use the hints above. Do ONLY the questions that were wrong or left out, then send those pages. The questions you got right are already counted — do not send them again.</div>' + (f.needMore && missCfg().on ? '<div style="font-size:0.84rem; font-weight:800; color:#fca5a5; margin:0 0 8px 0;">⚠️ You must submit this assessment within ' + missCfg().redoDays + ' day(s) — otherwise your portal will be LOCKED.</div>' : '') + '<button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send my fixed work</button></div>' : '') +
       (redone ? '<div style="margin-top:8px; color:#86efac; font-size:0.86rem;">📤 Your fixed work was sent on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' : '') +
       // ✅ nothing more to send (the fixed work is checked, or 95% and more is right)
       (!f.resubmit && !redone ? (function() {
@@ -18870,7 +18930,7 @@ function renderStudentHwHtml(u) {
     return '<div class="page-title" style="margin-top:6px;">' + HW_KINDS[kind].icon + ' ' + HW_KINDS[kind].plural + '</div>' +
       (list.map(card).join('') || '<div class="card"><p style="color:var(--text-muted); margin:0;">Nothing here right now.</p></div>');
   };
-  return head + '<input type="file" id="hw-file" accept="application/pdf,.pdf" class="hidden" onchange="handleHwUpload(event)">' + part('homework') + part('assignment');
+  return head + '<input type="file" id="hw-file" accept="application/pdf,.pdf" class="hidden" onchange="handleHwUpload(event)">' + part('assignment');
 }
 
 function openHwQuestion(id) {
@@ -18926,7 +18986,7 @@ async function hwUploadData(t, data, name) {
   if (changing) { meta.late = !!prev.late; meta.firstAt = prev.firstAt || prev.uploadedAt; meta.changed = Number(prev.changed || 0) + 1; }
   var viaDrive = false;
   if (drive) {
-    // into the teacher's Google Drive: Homework / Class / Year / Task / Name_number_task.pdf
+    // into the teacher's Google Drive: Assessment / Class / Year / Task / Name_number_task.pdf
     try {
       var year = String(new Date(t.createdAt || Date.now()).getFullYear());
       var up = await driveUpload(drive, 'homework', [cls || 'Class', year, t.title], hwFileName(currentUser, t), data);
@@ -18964,7 +19024,7 @@ async function handleHwUpload(e) {
     if (data.indexOf('data:application/pdf') !== 0) data = 'data:application/pdf;base64,' + data.split(',')[1];
     var meta = { id: t.id + '_' + currentUser.id, taskId: t.id, studentId: currentUser.id, studentName: currentUser.fullName || '', cls: cls, name: f.name, sizeKb: Math.round(f.size / 1024), uploadedAt: Date.now(), late: hwOverdue(t) };
     if (drive) {
-      // into the teacher's Google Drive: Homework / Class / Year / Task / Name_number_task.pdf
+      // into the teacher's Google Drive: Assessment / Class / Year / Task / Name_number_task.pdf
       var year = String(new Date(t.createdAt || Date.now()).getFullYear());
       var up = await driveUpload(drive, 'homework', [cls || 'Class', year, t.title], hwFileName(currentUser, t), data);
       meta.driveId = drive.id; meta.fileId = up.id; meta.fileUrl = up.url; meta.folderUrl = up.folderUrl;
@@ -19991,7 +20051,7 @@ async function shrinkPdfData(data, maxBytes, onProg) {
   return null;
 }
 
-// ---- keep the phone screen ON (subjective exam, uploading, homework) ----
+// ---- keep the phone screen ON (subjective exam, uploading, assessment) ----
 var wakeLock = null, wakeWanted = false;
 async function keepAwake(on) {
   wakeWanted = !!on;
@@ -20009,7 +20069,7 @@ async function keepAwake(on) {
 // the phone drops the lock when the app goes to the background: take it again on return
 document.addEventListener('visibilitychange', function() { if (wakeWanted && document.visibilityState === 'visible') keepAwake(true); });
 
-// ---- one upload window for answer sheets and homework: drop / choose a PDF, or photos → PDF ----
+// ---- one upload window for answer sheets and assessment: drop / choose a PDF, or photos → PDF ----
 var pdfPick = { cb: null, imgs: [], title: '', maxMb: SHEET_MAX_MB, busy: false };
 function openPdfPicker(title, maxMb, cb) {
   pdfPick = { cb: cb, imgs: [], title: title, maxMb: maxMb || SHEET_MAX_MB, busy: false, wasAwake: wakeWanted };
@@ -21255,10 +21315,10 @@ function startAdminListeners() {
   watchSetting("lockpin");
   watchSetting("studentai", true);
   watchChats(collection(db, "chats"));
-  // 🔴 new homework copies: the small upload records only (who / which task / when)
+  // 🔴 new assessment copies: the small upload records only (who / which task / when)
   unsubs.push(onSnapshot(collection(db, "hwsubs"), function (snap) {
     const out = [];
-    // the whole (small) upload record: a homework's copies then open at once from memory, no waiting
+    // the whole (small) upload record: an assessment's copies then open at once from memory, no waiting
     snap.forEach(function (d) { out.push(d.data()); });
     if (window.onHwSubs) window.onHwSubs(out);
   }, function (err) { report(err, "hwsubs"); }));
@@ -21533,8 +21593,8 @@ async function resolveUser(user) {
       if (!snap || !snap.exists()) { await refuse(snap ? "student-not-registered" : "student-no-access"); return; }
       const u = snap.data();
       if (u.status && u.status !== "active") { await refuse(u.status === "passed_out" ? "student-passed-out" : "student-inactive"); return; }
-      // 🔒 locked by the teacher's miss rule (missed too many homework / tests in a row)
-      // (a homework lock still lets the student in — only the Homework page opens until the work is submitted)
+      // 🔒 locked by the teacher's miss rule (missed too many assessment / tests in a row)
+      // (an assessment lock still lets the student in — only the Assessment page opens until the work is submitted)
       if (u.missLock && u.missLock.kind !== "hw") { await refuse(u.missLock.kind === "wrongpdf" ? "student-wrongpdf-locked" : "student-miss-locked"); return; }
       // 📱 device lock: up to maxDevices (2 by default) known devices per student. The first device(s) are kept;
       // a new device gets a 6-digit code — the student adds it from a device that is already allowed
@@ -21574,7 +21634,12 @@ async function resolveUser(user) {
           try {
             await setDoc(doc(db, "logins", phone), { devices: list, deviceId: list[0].id, deviceLabel: list[0].label || "", pendingDevice: null }, { merge: true });
             devs = list; known = true;
-          } catch (e) {}
+          } catch (e) {
+            // the record could not be changed (a database rule / no network for that one write), but this phone IS an allowed one
+            // (same fingerprint / same name, password correct): let it in instead of asking the teacher again and again
+            console.warn("device relink not saved:", e && (e.code || e.message));
+            devs = list; known = true;
+          }
         }
       }
       // ✅ a free device place (e.g. 1 of 2 used): the device is added AT ONCE — no code, no request to the
@@ -21905,7 +21970,7 @@ window.FBAPI = {
     await deleteDoc(doc(db, "sheetfiles", docId(id)));
     await deleteDoc(doc(db, "answersheets", docId(id)));
   },
-  // homework & assignments:
+  // assessment & assessments:
   //   hw/<id>            the task (teacher)          hwfiles/<id>       its question PDF (teacher, optional)
   //   hwsubs/<id>_<num>  the student's upload info   hwsubfiles/<..>    the student's PDF (read by the teacher only)
   //   hwfeedback/<id>_<num>  the teacher's marks / remark / mistakes / hints (the student reads their own)
@@ -21941,7 +22006,7 @@ window.FBAPI = {
   hwQuestionSave: function (id, dataUrl) { return fileSave("hwfiles", id, dataUrl, {}); },
   hwQuestionGet: function (id) { return fileGet("hwfiles", id); },
   // the teacher: everything for one task;  a student: only their own (rules)
-  // only the feedback of ONE homework (the copies come from the live upload list)
+  // only the feedback of ONE assessment (the copies come from the live upload list)
   hwFeedbackFor: async function (taskId) {
     const fbs = [];
     (await getDocs(query(collection(db, "hwfeedback"), where("taskId", "==", String(taskId))))).forEach(function (d) { fbs.push(d.data()); });

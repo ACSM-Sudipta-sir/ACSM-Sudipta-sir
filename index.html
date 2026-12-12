@@ -2719,9 +2719,11 @@ window.onCloudSetting = function(id, data, pending) {
     cloud.feeSent = d.feeSent || {};      // 💳 the days the fee reminder push was already sent
     cloud.wishCfg = d.wishes || null;       // 🎉 special-day wishes
     cloud.pushCfg = d.push || null;         // 🔔 notifications while the app is closed
-    var picWas = cloud.picnicOpen;
-    cloud.picnicOpen = d.picnicOpen !== false;   // 🎉 picnic vote open (default) / stopped by the teacher
-    if (cloud.role === 'student' && picWas !== undefined && picWas !== cloud.picnicOpen && studentTab === 'home') setTimeout(function() { renderStudentDashContent(true); }, 200);
+    var picWas = cloud.picnicFoodOpen;
+    cloud.picnicOpen = d.picnicOpen !== false;   // 🎉 (old date vote — finished)
+    cloud.picnicFoodOpen = d.picnicFoodOpen !== false;   // 🎉 food vote open (default) / stopped by the teacher
+    cloud.picnicPush = d.picnicPush || {};
+    if (cloud.role === 'student' && picWas !== undefined && picWas !== cloud.picnicFoodOpen && studentTab === 'home') setTimeout(function() { renderStudentDashContent(true); }, 200);
     // ⏰ the teacher saved / changed an assessment (e.g. a new closing time): read the assessment list again now
     if (d.hwVer && cloud.hwVer && d.hwVer !== cloud.hwVer && !pending) setTimeout(function() { loadHw(true); }, 300);
     cloud.hwVer = d.hwVer || cloud.hwVer || 1;
@@ -2786,7 +2788,7 @@ window.onCloudReady = function() {
     if (!window._rankTimer) window._rankTimer = setInterval(publishRankers, 120000);
     // 🔒 miss lock: checked a little after opening, then every 10 minutes while the teacher's app is open
     setTimeout(function() { runMissCheck(true); }, 8000);
-    setTimeout(feeRemindRun, 25000); setTimeout(asmtRemindRun, 40000); if (!window._feeRTimer) window._feeRTimer = setInterval(function() { feeRemindRun(); asmtRemindRun(); }, 1800000);   // 💳 fee reminder push (10th–15th)
+    setTimeout(feeRemindRun, 25000); setTimeout(asmtRemindRun, 40000); setTimeout(picnicAutoPush, 55000); if (!window._feeRTimer) window._feeRTimer = setInterval(function() { feeRemindRun(); asmtRemindRun(); picnicAutoPush(); updatePicnicBadge(); }, 1800000);   // 💳 fee reminder push (10th–15th)
     setTimeout(autoGalleryToDrive, 12000);   // ☁️ slideshow photos → Google Drive by themselves (when the Drive script allows it)
     setTimeout(shrinkGalleryInDb, 30000);    // 🪶 photos still in the database: made light (~45 KB)
     if (!window._missTimer) window._missTimer = setInterval(function() { runMissCheck(false); }, 600000);
@@ -3948,7 +3950,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261212224617';
+var APP_BUILD = '20261212235417';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -6482,7 +6484,12 @@ function testQOrder(qs) {
     return da - db || a - b;
   });
 }
-function testQHasOpts(q) { return q.qType !== 'Subjective' && Array.isArray(q.options) && q.options.length >= 2; }
+function testQHasOpts(q) { return (q.qType !== 'Subjective' || !!q.paperMcq) && Array.isArray(q.options) && q.options.length >= 2; }
+// the options of a 1-mark MCQ inside a written paper (printed under the question; the student writes the right option)
+function paperOptsHtml(q) {
+  if (!q || !q.paperMcq || !Array.isArray(q.options)) return '';
+  return '<div style="margin-top:6px; display:grid; grid-template-columns:1fr 1fr; gap:4px 14px; font-size:0.95rem;">' + q.options.map(function(o, k) { return '<span>(' + String.fromCharCode(65 + k) + ') ' + mxa(o) + '</span>'; }).join('') + '</div>';
+}
 function openTestQuestions(tid) {
   var t = DB.get(K.T).find(function(x) { return x.id === tid; });
   if (!t) return;
@@ -6518,7 +6525,7 @@ function openTestQuestions(tid) {
   }).join('');
   document.getElementById('row-editor-body').innerHTML =
     '<h3 style="margin:0 0 4px 0;">👁️ Questions — ' + esc(t.title) + '</h3>' +
-    '<p style="margin:0 0 10px 0; font-size:0.8rem; color:var(--text-muted);">' + qs.length + ' question(s) in this exam' +
+    '<p style="margin:0 0 10px 0; font-size:0.8rem; color:var(--text-muted);"><b style="color:#fcd34d;">Total: ' + qs.reduce(function(a, q) { return a + Number(q.marks || 0); }, 0) + ' marks</b> — ' + qs.length + ' question(s) in this exam' +
       (per < qs.length ? ' • each student gets <b>' + per + '</b> of them (picked at random)' : '') +
       ' • the right option is green ✔ — if it is wrong, <b>tap the right option</b> (students are re-marked). Press <b>🔄 Replace</b> to swap a question for another one from the Question Bank, or <b>✕ Remove</b> to take it out.' +
       (qs.some(keyCheck) ? '<br><span style="color:#fbbf24; font-weight:700;">⚠️ ' + qs.filter(keyCheck).length + ' question(s) look like the answer key is wrong — see the yellow boxes.</span>' : '') +
@@ -7824,7 +7831,7 @@ function renderPaperAll() {
   var rows = qs.map(function(q, i) {
     return '<div id="paper-q-' + i + '" style="padding:14px 0; border-bottom:1px dashed #334155; scroll-margin-top:130px;">' +
       '<div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">' +
-        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + '</div>' +
+        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + paperOptsHtml(q) + '</div>' +
         '<span class="badge" style="background:#1e293b; flex-shrink:0;">[' + Number(q.marks || 0) + ']</span>' +
       '</div></div>';
   }).join('');
@@ -10397,95 +10404,144 @@ async function testStuAi() {
   }
 }
 
-// ================= 🎉 PICNIC VOTE (BREAKING NEWS) — for a few days only =================
-// Each student picks one of two dates. The vote is kept as a small hidden chat record (replyTo 'poll:picnic1:<choice>'):
-// students may already write chats, so no new database rules are needed. Hidden from both chat screens.
-// The newest vote of a student counts (they may change it while voting is open).
-// The teacher stops / opens voting from 🎉 Picnic Vote (settings/config → picnicOpen).
-// ⛔ TO REMOVE LATER: this block, picnicBannerHtml() in the student home, the 🎉 button in the teacher menu,
+// ================= 🎉 PICNIC (BREAKING NEWS) — until 20 December 2026, then it disappears by itself =================
+// Phase 2: the date is fixed (19 Dec, 11 AM). Students vote Veg / Non-Veg (Non-Veg → Chicken / Fish) and, from 19 Dec 4 PM,
+// give 1–5 stars as feedback. Votes are small hidden chat records (replyTo 'poll:<pollId>:<choice>'): no new database rules.
+// The newest record of a student counts. Hidden from both chat screens.
+// ⛔ TO REMOVE LATER (the picnic disappears from the app by itself on 20 Dec; this deletes the leftover code): this block,
+// picnicBannerHtml() in the student home, picnicDashHtml() in the teacher dashboard, the 🎉 button in the teacher menu,
 // the picnic lines in sw.js and in onChatData / the config reader.
 var PICNIC = {
-  id: 'picnic1',
+  food: 'picnic2', stars: 'picnic3',
   title: '🎉 PICNIC!',
-  opts: [
-    { k: 'd19', short: '19 Dec', label: '19 December 2026', day: 'Saturday' },
-    { k: 'j03', short: '3 Jan', label: '3 January 2027', day: 'Sunday' }
+  dateLabel: 'Saturday, 19 December 2026', timeLabel: '11:00 AM',
+  place: 'অরবিন্দ শিশু উদ্যান (Aurobindo Shishu Udyan), জেলা পরিষদের কাছে (near Zilla Parishad)',
+  endsAt: new Date(2026, 11, 20, 0, 0, 0).getTime(),         // 20 Dec 00:00 — everything about the picnic goes
+  feedbackAt: new Date(2026, 11, 19, 16, 0, 0).getTime(),    // 19 Dec 4 PM — stars open
+  foods: [
+    { k: 'veg', label: '🥦 Veg', short: 'Veg' },
+    { k: 'nvc', label: '🍗 Chicken', short: 'Non-Veg • Chicken' },
+    { k: 'nvf', label: '🐟 Fish', short: 'Non-Veg • Fish' }
   ]
 };
 var picnicVotes = [];          // the vote records (hidden chat records)
 var picnicPopShown = false;
 var picnicAdminOpen = false;
-function picnicOpen() { return cloud.picnicOpen !== false; }
+var picnicNv = false;          // the student tapped "Non-Veg": Chicken / Fish are shown
+function picnicActive() { return nowMs() < PICNIC.endsAt; }
+function picnicFeedbackOn() { return picnicActive() && nowMs() >= PICNIC.feedbackAt; }
+function picnicFoodOpen() { return cloud.picnicFoodOpen !== false; }
 function isPollMsg(m) { return !!(m && typeof m.replyTo === 'string' && m.replyTo.indexOf('poll:') === 0); }
-function picnicOpt(k) { return PICNIC.opts.find(function(o) { return o.k === k; }) || null; }
-// the newest vote of every student: { studentId: record }
-function picnicLatest() {
+function picnicFoodOpt(k) { return PICNIC.foods.find(function(o) { return o.k === k; }) || null; }
+function picnicStarOk(k) { return /^s[1-5]$/.test(k || ''); }
+// the newest vote of every student for one poll: { studentId: record }
+function picnicLatest(poll) {
+  poll = poll || PICNIC.food;
   var by = {};
   picnicVotes.forEach(function(m) {
     var p = String(m.replyTo).split(':');
-    if (p[1] !== PICNIC.id || !picnicOpt(p[2])) return;
+    if (p[1] !== poll) return;
+    if (poll === PICNIC.food ? !picnicFoodOpt(p[2]) : !picnicStarOk(p[2])) return;
     var o = by[m.studentId];
     if (!o || (m.at || 0) >= (o.at || 0)) by[m.studentId] = { k: p[2], at: m.at || 0, name: m.name || '', cls: m.cls || '', studentId: m.studentId };
   });
   return by;
 }
-function picnicMine() { return currentUser ? (picnicLatest()[currentUser.id] || null) : null; }
+function picnicMine(poll) { return currentUser ? (picnicLatest(poll)[currentUser.id] || null) : null; }
 
 async function picnicVote(k) {
-  var o = picnicOpt(k);
-  if (!o || cloud.role !== 'student' || !currentUser) return;
-  if (!picnicOpen()) { showToast('Voting is closed now. Your teacher will tell you the final date.', 'error'); return; }
-  var mine = picnicMine();
-  if (mine && mine.k === k) { picnicPopClose(); showToast('✅ You already voted for ' + o.label + '.', 'success'); return; }
-  var m = chatMsgObj('student', '🗳️ Picnic vote: ' + o.label + ' (' + o.day + ')', '', { replyTo: 'poll:' + PICNIC.id + ':' + k });
+  if (cloud.role !== 'student' || !currentUser || !picnicActive()) return;
+  var star = picnicStarOk(k), poll = star ? PICNIC.stars : PICNIC.food;
+  var label = star ? '⭐'.repeat(Number(k.slice(1))) + ' (' + k.slice(1) + '/5)' : (picnicFoodOpt(k) || {}).short;
+  if (!label) return;
+  if (star ? !picnicFeedbackOn() : !picnicFoodOpen()) { showToast(star ? 'Feedback opens on 19 December at 4 PM.' : 'Voting is closed now.', 'error'); return; }
+  var mine = picnicMine(poll);
+  if (mine && mine.k === k) { picnicPopClose(); showToast('✅ You already chose ' + label + '.', 'success'); return; }
+  var m = chatMsgObj('student', (star ? '⭐ Picnic feedback: ' : '🗳️ Picnic food: ') + label, '', { replyTo: 'poll:' + poll + ':' + k });
   try {
     await FBAPI.chatSend(m);
     picnicVotes.push(m);
     picnicPopClose();
-    showToast('🎉 Thank you! Your vote: ' + o.label + '. You can change it until voting closes.', 'success');
+    showToast(star ? '🎉 Thank you for your feedback: ' + label : '🎉 Thank you! Your choice: ' + label + '. You can change it until voting closes.', 'success');
     if (studentTab === 'home') renderStudentDashContent();
   } catch (e) {
-    showToast('Could not save your vote. Please check your internet and try again.', 'error');
+    showToast('Could not save. Please check your internet and try again.', 'error');
   }
 }
+function picnicNvToggle() { picnicNv = true; if (studentTab === 'home') renderStudentDashContent(); picnicRenderPop(); }
 
-// 🏠 the student's home page: a BREAKING NEWS card
+// the Veg / Non-Veg buttons (Non-Veg opens Chicken / Fish)
+function picnicFoodBtns(open, big) {
+  var mine = picnicMine(PICNIC.food), nvMine = mine && (mine.k === 'nvc' || mine.k === 'nvf');
+  var st = 'flex:1; min-width:120px; ' + (big ? 'font-size:1.05rem; padding:12px;' : 'padding:10px 8px;');
+  var oc = function(k) { return open ? ' onclick="picnicVote(\'' + k + '\')"' : ' disabled'; };
+  var veg = '<button type="button" class="btn ' + (mine && mine.k === 'veg' ? 'btn-green' : 'btn-slate') + '" style="' + st + '"' + oc('veg') + '><b>' + (mine && mine.k === 'veg' ? '✅ ' : '') + '🥦 Veg</b></button>';
+  var nv = '<button type="button" class="btn ' + (nvMine ? 'btn-green' : 'btn-slate') + '" style="' + st + '"' + (open ? ' onclick="picnicNvToggle()"' : ' disabled') + '><b>' + (nvMine ? '✅ ' : '') + '🍗 Non-Veg</b></button>';
+  var sub = '';
+  if (open && (picnicNv || nvMine)) {
+    sub = '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; padding:8px; border-radius:10px; background:rgba(15,23,42,0.6); border:1px dashed #f59e0b;"><div style="width:100%; font-size:0.8rem; color:#fde68a;">Non-Veg: which one?</div>' +
+      ['nvc', 'nvf'].map(function(k) { var o = picnicFoodOpt(k), sel = mine && mine.k === k; return '<button type="button" class="btn ' + (sel ? 'btn-green' : 'btn-amber') + '" style="' + st + '" onclick="picnicVote(\'' + k + '\')"><b>' + (sel ? '✅ ' : '') + o.label + '</b></button>'; }).join('') + '</div>';
+  }
+  return '<div style="display:flex; gap:8px; flex-wrap:wrap;">' + veg + nv + '</div>' + sub;
+}
+function picnicInfoHtml() {
+  return '<div style="font-size:0.9rem; line-height:1.7; margin:6px 0 10px 0; padding:8px 10px; border-radius:10px; background:rgba(15,23,42,0.6);">' +
+    '📅 <b>' + PICNIC.dateLabel + '</b><br>🕚 <b>' + PICNIC.timeLabel + '</b><br>📍 <b>' + PICNIC.place + '</b></div>';
+}
+function picnicStarsHtml(big) {
+  var mine = picnicMine(PICNIC.stars), n = mine ? Number(mine.k.slice(1)) : 0;
+  return '<div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap;">' + [1, 2, 3, 4, 5].map(function(i) {
+    return '<button type="button" onclick="picnicVote(\'s' + i + '\')" style="font-size:' + (big ? '2rem' : '1.7rem') + '; background:none; border:none; cursor:pointer; padding:4px 6px; filter:' + (i <= n ? 'none' : 'grayscale(1) opacity(0.5)') + ';" aria-label="' + i + ' star">⭐<span style="display:block; font-size:0.85rem; font-weight:900; color:#fde68a;">' + i + '</span></button>';
+  }).join('') + '</div>';
+}
+
+// 🏠 the student's home page: a BREAKING NEWS card (food vote → from 4 PM on 19 Dec the star feedback)
 function picnicBannerHtml() {
-  if (cloud.role !== 'student') return '';
-  var mine = picnicMine(), open = picnicOpen();
+  if (cloud.role !== 'student' || !picnicActive()) return '';
+  var fb = picnicFeedbackOn();
+  if (fb) {
+    var mineS = picnicMine(PICNIC.stars);
+    return '<div class="card picnic-card">' +
+      '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">' + PICNIC.title + ' &nbsp;PICNIC FEEDBACK — give your stars! &nbsp;⭐⭐⭐⭐⭐&nbsp;</span></div>' +
+      '<div style="font-weight:900; font-size:1.1rem; margin:10px 0 2px 0;">⭐ Picnic Feedback</div>' +
+      '<div style="font-size:0.88rem; color:#cbd5e1; margin-bottom:8px;">Give your stars for the picnic: 1 ⭐ (not good) … 5 ⭐⭐⭐⭐⭐ (super!)</div>' +
+      picnicStarsHtml(false) +
+      (mineS ? '<div style="font-size:0.8rem; color:#86efac; margin-top:6px; text-align:center;">Your feedback: <b>' + mineS.k.slice(1) + ' / 5 ⭐</b> — you can change it today.</div>' : '') +
+    '</div>';
+  }
+  var open = picnicFoodOpen(), mine = picnicMine(PICNIC.food);
   if (!open && !mine) return '';
-  var btns = PICNIC.opts.map(function(o) {
-    var sel = mine && mine.k === o.k;
-    return '<button type="button" class="btn ' + (sel ? 'btn-green' : 'btn-slate') + '" style="flex:1; min-width:130px; flex-direction:column; line-height:1.25; padding:10px 8px;"' + (open ? ' onclick="picnicVote(\'' + o.k + '\')"' : ' disabled') + '>' +
-      '<span style="font-weight:900; font-size:1rem;">' + (sel ? '✅ ' : '📅 ') + o.label + '</span><span style="font-size:0.76rem; opacity:0.85;">' + o.day + '</span></button>';
-  }).join('');
   return '<div class="card picnic-card">' +
-    '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">' + PICNIC.title + ' &nbsp;Vote for the picnic date! &nbsp;🎉&nbsp; 19 December or 3 January? &nbsp;🎉</span></div>' +
-    '<div style="font-weight:900; font-size:1.1rem; margin:10px 0 2px 0;">🎉 We are going on a PICNIC!</div>' +
-    '<div style="font-size:0.88rem; color:#cbd5e1; margin-bottom:10px;">' + (open ? (mine ? 'Thank you for voting! You can still change your vote.' : 'Which date do you like? Tap one to vote.') : 'Voting is closed. Your teacher will tell you the final date soon.') + '</div>' +
-    '<div style="display:flex; gap:8px; flex-wrap:wrap;">' + btns + '</div>' +
-    (mine ? '<div style="font-size:0.8rem; color:#86efac; margin-top:8px;">Your vote: <b>' + esc(picnicOpt(mine.k).label) + '</b></div>' : '') +
+    '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">' + PICNIC.title + ' &nbsp;PICNIC DATE & TIME: Saturday 19 December, 11 AM &nbsp;🎉&nbsp; Aurobindo Shishu Udyan &nbsp;🎉</span></div>' +
+    '<div style="font-weight:900; font-size:1.1rem; margin:10px 0 2px 0;">🎉 PICNIC — Date & Time</div>' +
+    picnicInfoHtml() +
+    '<div style="font-size:0.88rem; color:#cbd5e1; margin-bottom:8px;">' + (open ? (mine ? 'Thank you! You can still change your choice.' : '🍽️ Choose your food: <b>Veg</b> or <b>Non-Veg</b>.') : 'Voting is closed.') + '</div>' +
+    picnicFoodBtns(open, false) +
+    (mine ? '<div style="font-size:0.8rem; color:#86efac; margin-top:8px;">Your choice: <b>' + esc(picnicFoodOpt(mine.k).short) + '</b></div>' : '') +
   '</div>';
 }
 
-// 📰 the BREAKING NEWS pop-up: once per opening, until the student has voted
+// 📰 the BREAKING NEWS pop-up: once per opening, until the student has voted (food) / given the stars (from 4 PM)
 function picnicMaybePop() {
-  if (picnicPopShown || cloud.role !== 'student' || !currentUser || examState || !picnicOpen() || chatMsgs === null) return;
-  if (picnicMine()) return;
+  if (picnicPopShown || cloud.role !== 'student' || !currentUser || examState || !picnicActive() || chatMsgs === null) return;
+  var fb = picnicFeedbackOn();
+  if (fb ? picnicMine(PICNIC.stars) : (picnicMine(PICNIC.food) || !picnicFoodOpen())) return;
   if (!document.getElementById('view-student-dash').classList.contains('active')) return;
   picnicPopShown = true;
+  picnicRenderPop();
+}
+function picnicRenderPop() {
+  if (!picnicActive()) return;
   var box = document.getElementById('picnic-pop');
+  if (!picnicPopShown && !box) return;
   if (!box) { box = document.createElement('div'); box.id = 'picnic-pop'; document.body.appendChild(box); }
-  box.innerHTML = '<div class="picnic-pop-in" role="dialog" aria-label="Breaking news: picnic vote">' +
-    '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">PICNIC! &nbsp;🎉&nbsp; Vote for the date &nbsp;🎉&nbsp; PICNIC! &nbsp;🎉</span></div>' +
+  var fb = picnicFeedbackOn();
+  box.innerHTML = '<div class="picnic-pop-in" role="dialog" aria-label="Breaking news: picnic">' +
+    '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">PICNIC! &nbsp;🎉&nbsp; ' + (fb ? 'Give your stars' : 'Date & Time: 19 Dec, 11 AM') + ' &nbsp;🎉&nbsp; PICNIC! &nbsp;🎉</span></div>' +
     '<div style="font-size:3rem; margin-top:10px;">🎉🚌🌳</div>' +
-    '<div style="font-weight:900; font-size:1.35rem; margin:4px 0;">We are going on a PICNIC!</div>' +
-    '<div style="color:#cbd5e1; font-size:0.92rem; margin-bottom:14px;">Which date do you like? Tap one to vote:</div>' +
-    '<div style="display:flex; flex-direction:column; gap:10px;">' +
-      PICNIC.opts.map(function(o) {
-        return '<button type="button" class="btn btn-green" style="font-size:1.05rem; padding:12px; flex-direction:column; line-height:1.3;" onclick="picnicVote(\'' + o.k + '\')"><b>📅 ' + o.label + '</b><span style="font-size:0.8rem; opacity:0.9;">' + o.day + '</span></button>';
-      }).join('') +
-    '</div>' +
+    '<div style="font-weight:900; font-size:1.3rem; margin:4px 0;">' + (fb ? '⭐ Picnic Feedback' : '🎉 Picnic Date &amp; Time') + '</div>' +
+    (fb ? '<div style="color:#cbd5e1; font-size:0.92rem; margin-bottom:10px;">Give your stars: 1 to 5</div>' + picnicStarsHtml(true)
+        : '<div style="text-align:left;">' + picnicInfoHtml() + '</div><div style="color:#cbd5e1; font-size:0.92rem; margin-bottom:10px;">🍽️ What will you eat?</div>' + picnicFoodBtns(true, true)) +
     '<button type="button" class="btn btn-slate btn-sm" style="margin-top:12px;" onclick="picnicPopClose()">Later</button>' +
   '</div>';
   box.style.display = 'flex';
@@ -10508,96 +10564,130 @@ function picnicTryPending() {
   var k = picnicPendingVote;
   picnicPendingVote = '';
   picnicPopShown = true;
-  picnicVote(k);
+  if (picnicFoodOpt(k) || picnicStarOk(k)) picnicVote(k);
 }
 
 // 👩‍🏫 the teacher's results window
 function openPicnicAdmin() {
-  if (!teacherOnly()) return;
+  if (!teacherOnly() || !picnicActive()) return;
   picnicAdminOpen = true;
   renderPicnicAdmin();
   document.getElementById('row-editor-modal').classList.remove('hidden');
 }
+function picnicCounts() {
+  var by = picnicLatest(PICNIC.food), all = Object.keys(by).map(function(id) { return by[id]; });
+  var pick = function(k) { return all.filter(function(v) { return v.k === k; }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); }); };
+  return { by: by, veg: pick('veg'), nvc: pick('nvc'), nvf: pick('nvf'), total: all.length };
+}
+function picnicNames(list, n) {
+  return list.length ? (n ? list.slice(0, n) : list).map(function(v) { return esc(v.name || v.studentId) + (n ? '' : ' <span style="color:var(--text-muted);">' + esc(v.cls) + '</span>'); }).join(n ? ', ' : '<br>') + (n && list.length > n ? ' +' + (list.length - n) + ' more' : '') : '<span style="color:var(--text-muted);">—</span>';
+}
 function renderPicnicAdmin() {
   var body = document.getElementById('row-editor-body');
   if (!body || cloud.role !== 'admin') return;
-  var by = picnicLatest(), open = picnicOpen();
-  var studs = DB.get(K.U).filter(isActiveStu);
-  var total = Object.keys(by).length;
-  var cols = PICNIC.opts.map(function(o) {
-    var list = Object.keys(by).map(function(id) { return by[id]; }).filter(function(v) { return v.k === o.k; })
-      .sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
-    var pc = total ? Math.round(list.length * 100 / total) : 0;
-    return '<div class="card" style="flex:1; min-width:220px; margin:0;">' +
-      '<div style="font-weight:900; font-size:1.05rem;">📅 ' + o.label + ' <span style="font-size:0.8rem; color:var(--text-muted);">(' + o.day + ')</span></div>' +
-      '<div style="font-size:2rem; font-weight:900; color:#34d399;">' + list.length + ' <span style="font-size:0.9rem; color:var(--text-muted);">vote' + (list.length === 1 ? '' : 's') + ' • ' + pc + '%</span></div>' +
-      '<div style="height:10px; border-radius:6px; background:rgba(148,163,184,0.2); overflow:hidden; margin:4px 0 8px 0;"><div style="height:100%; width:' + pc + '%; background:#34d399;"></div></div>' +
-      '<div style="max-height:220px; overflow:auto; font-size:0.84rem; line-height:1.7;">' + (list.length ? list.map(function(v) { return '• ' + esc(v.name || v.studentId) + ' <span style="color:var(--text-muted);">' + esc(v.cls) + '</span>'; }).join('<br>') : '<span style="color:var(--text-muted);">No votes yet.</span>') + '</div>' +
-    '</div>';
+  var c = picnicCounts(), open = picnicFoodOpen(), studs = DB.get(K.U).filter(isActiveStu);
+  var nv = c.nvc.length + c.nvf.length;
+  var box = function(title, n, color, inner) {
+    return '<div class="card" style="flex:1; min-width:220px; margin:0;"><div style="font-weight:900; font-size:1.05rem;">' + title + '</div>' +
+      '<div style="font-size:2rem; font-weight:900; color:' + color + ';">' + n + ' <span style="font-size:0.9rem; color:var(--text-muted);">student' + (n === 1 ? '' : 's') + '</span></div>' +
+      '<div style="max-height:220px; overflow:auto; font-size:0.84rem; line-height:1.7;">' + inner + '</div></div>';
+  };
+  var notVoted = studs.filter(function(u) { return !c.by[u.id]; });
+  var sBy = picnicLatest(PICNIC.stars), sAll = Object.keys(sBy).map(function(id) { return sBy[id]; });
+  var avg = sAll.length ? (sAll.reduce(function(s, v) { return s + Number(v.k.slice(1)); }, 0) / sAll.length) : 0;
+  var starRows = [5, 4, 3, 2, 1].map(function(i) {
+    var l = sAll.filter(function(v) { return v.k === 's' + i; });
+    return '<div style="font-size:0.84rem; margin:2px 0;"><b>' + '⭐'.repeat(i) + '</b> — ' + l.length + (l.length ? ' <span style="color:var(--text-muted);">(' + picnicNames(l, 8) + ')</span>' : '') + '</div>';
   }).join('');
-  var notVoted = studs.filter(function(u) { return !by[u.id]; });
   body.innerHTML =
-    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">🎉 Picnic Vote</h3><button type="button" onclick="picnicAdminOpen=false; closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
-    '<div style="font-size:0.9rem; margin-bottom:10px;">Voting: <b style="color:' + (open ? '#34d399' : '#f87171') + ';">' + (open ? 'OPEN — students see the BREAKING NEWS' : 'CLOSED') + '</b> • ' + total + ' of ' + studs.length + ' students voted</div>' +
-    '<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">' + cols + '</div>' +
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">🎉 Picnic — ' + PICNIC.dateLabel + '</h3><button type="button" onclick="picnicAdminOpen=false; closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
+    '<div style="font-size:0.86rem; margin-bottom:6px;">🕚 ' + PICNIC.timeLabel + ' • 📍 ' + PICNIC.place + '</div>' +
+    '<div style="font-size:0.9rem; margin-bottom:10px;">Food vote: <b style="color:' + (open ? '#34d399' : '#f87171') + ';">' + (open ? 'OPEN' : 'CLOSED') + '</b> • ' + c.total + ' of ' + studs.length + ' students voted • 🍽️ Veg ' + c.veg.length + ' • Non-Veg ' + nv + ' (Chicken ' + c.nvc.length + ', Fish ' + c.nvf.length + ')</div>' +
+    '<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">' +
+      box('🥦 Veg', c.veg.length, '#34d399', picnicNames(c.veg)) +
+      box('🍗 Non-Veg — Chicken', c.nvc.length, '#f59e0b', picnicNames(c.nvc)) +
+      box('🐟 Non-Veg — Fish', c.nvf.length, '#38bdf8', picnicNames(c.nvf)) +
+    '</div>' +
     '<details class="card" style="margin:0 0 12px 0; padding:10px;"><summary style="cursor:pointer; font-weight:800;">⏳ Not voted yet (' + notVoted.length + ')</summary><div style="font-size:0.84rem; line-height:1.7; margin-top:6px; max-height:200px; overflow:auto;">' +
       (notVoted.length ? notVoted.map(function(u) { return '• ' + esc(u.fullName || u.id) + ' <span style="color:var(--text-muted);">' + esc(u.studentClass || u.batch || '') + '</span>'; }).join('<br>') : 'Everyone has voted! 🎉') + '</div></details>' +
+    '<div class="card" style="margin:0 0 12px 0; padding:10px;"><div style="font-weight:800;">⭐ Feedback ' + (picnicFeedbackOn() ? '' : '<span style="font-size:0.78rem; color:var(--text-muted);">(opens for students on 19 Dec at 4 PM)</span>') + '</div>' +
+      '<div style="font-size:1.3rem; font-weight:900; color:#fcd34d;">' + (sAll.length ? avg.toFixed(1) + ' / 5' : '—') + ' <span style="font-size:0.85rem; color:var(--text-muted);">' + sAll.length + ' student' + (sAll.length === 1 ? '' : 's') + ' rated</span></div>' + starRows + '</div>' +
     '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
       '<button type="button" class="btn btn-red" onclick="picnicNotifyAll()">🔔 Send notification to students' + (notVoted.length ? ' (not voted: ' + notVoted.length + ')' : '') + '</button>' +
-      (open ? '<button type="button" class="btn btn-slate" onclick="picnicSetOpen(false)">⏹ Stop voting</button>'
-            : '<button type="button" class="btn btn-green" onclick="picnicSetOpen(true)">▶ Open voting again</button>') +
+      (open ? '<button type="button" class="btn btn-slate" onclick="picnicSetOpen(false)">⏹ Stop food voting</button>'
+            : '<button type="button" class="btn btn-green" onclick="picnicSetOpen(true)">▶ Open food voting again</button>') +
     '</div>' +
-    '<p style="font-size:0.76rem; color:var(--text-muted); margin:10px 0 0 0;">The notification has two buttons, <b>19 Dec</b> and <b>3 Jan</b>: on Android a student can vote straight from it (the app opens for a second and saves the vote). On iPhone a tap opens the app with the vote. It reaches only students who turned on 🔔 notifications.</p>';
+    '<p style="font-size:0.76rem; color:var(--text-muted); margin:10px 0 0 0;">The notification has three buttons: <b>Veg</b>, <b>Chicken</b>, <b>Fish</b> — on Android a student can vote straight from it. It is also sent <b>automatically once</b> when you open this portal, and the ⭐ feedback notification goes out by itself on 19 Dec at 4 PM. It reaches only students who turned on 🔔 notifications. <b>On 20 December this picnic part disappears from the app by itself.</b></p>';
 }
+var PICNIC_PUSH_TEXT = 'PICNIC DATE & TIME: Saturday 19 December, 11 AM at Aurobindo Shishu Udyan (near Zilla Parishad). Choose your food: Veg / Chicken / Fish.';
 async function picnicNotifyAll() {
   if (!teacherOnly()) return;
   if (!pushReady()) { showToast('Phone notifications are not set up yet: Settings → 🔔 Phone notifications. The BREAKING NEWS still shows inside the app.', 'error'); return; }
-  var by = picnicLatest();
+  var by = picnicLatest(PICNIC.food);
   var ids = pushIds(function(u) { return !by[u.id]; });
   if (!ids.length) { showToast('Everyone has voted already. 🎉', 'success'); return; }
   showToast('🔔 Sending…', 'success');
-  var r = await pushSend(ids, '🔴 BREAKING NEWS: PICNIC! 🎉', 'Vote for the picnic date: 19 December (Sat) or 3 January (Sun)? Tap a date below, or open the app.', 'picnic', 'picnic1');
+  var r = await pushSend(ids, '🔴 BREAKING NEWS: PICNIC! 🎉', PICNIC_PUSH_TEXT, 'picnic', 'picnic2');
   if (r && r.ok) showToast('🔔 Sent to ' + (r.sent || 0) + ' phone(s).' + (r.failed ? ' ' + r.failed + ' failed.' : ''), 'success');
   else showToast('Could not send. Check Settings → 🔔 Phone notifications → 🔌 Check.', 'error');
 }
+// the teacher's portal sends the BREAKING NEWS once by itself (to everyone) and schedules the ⭐ feedback message for 19 Dec 4 PM
+var picnicAutoBusy = false;
+async function picnicAutoPush() {
+  if (cloud.role !== 'admin' || !cloud.ready || picnicAutoBusy || !picnicActive() || !pushReady() || !adminDataLoaded()) return;
+  var sent = cloud.picnicPush || {};
+  picnicAutoBusy = true;
+  try {
+    var upd = {}, all = pushIds(function() { return true; });
+    if (!sent.food && all.length) {
+      var r = await pushSend(all, '🔴 BREAKING NEWS: PICNIC! 🎉', PICNIC_PUSH_TEXT, 'picnic', 'picnic2');
+      if (r && r.ok) upd.food = Date.now();
+    }
+    if (!sent.stars && all.length && nowMs() < PICNIC.feedbackAt) {
+      var r2 = await pushSend(all, '⭐ Picnic Feedback', 'Thank you for coming! Open the app and give your stars for the picnic (1 to 5).', 'home', 'picnic3', PICNIC.feedbackAt);
+      if (r2 && r2.ok) upd.stars = Date.now();
+    }
+    if (Object.keys(upd).length) {
+      cloud.picnicPush = Object.assign({}, sent, upd);
+      try { FBAPI.saveSetting('config', { picnicPush: cloud.picnicPush }); } catch (e) {}
+    }
+  } catch (e) { /* tried again later */ }
+  finally { picnicAutoBusy = false; }
+}
 function picnicSetOpen(on) {
   if (!teacherOnly()) return;
-  cloud.picnicOpen = !!on;
-  try { FBAPI.saveSetting('config', { picnicOpen: !!on }); } catch (e) { window.onCloudError(e, 'config'); }
-  showToast(on ? '▶ Voting is open again.' : '⏹ Voting stopped. Students see "Voting is closed".', 'success');
+  cloud.picnicFoodOpen = !!on;
+  try { FBAPI.saveSetting('config', { picnicFoodOpen: !!on }); } catch (e) { window.onCloudError(e, 'config'); }
+  showToast(on ? '▶ Food voting is open again.' : '⏹ Food voting stopped.', 'success');
   renderPicnicAdmin();
   updatePicnicBadge();
 }
-// 📊 the card on top of the teacher's Dashboard: live counts, who voted (updates by itself as votes arrive)
+// 📊 the card on top of the teacher's Dashboard: live counts (updates by itself as votes arrive); gone on 20 Dec
 function picnicDashHtml() {
-  if (cloud.role !== 'admin') return '';
-  var by = picnicLatest(), open = picnicOpen();
-  var total = Object.keys(by).length, studs = DB.get(K.U).filter(isActiveStu).length;
-  var cols = PICNIC.opts.map(function(o) {
-    var names = Object.keys(by).map(function(id) { return by[id]; }).filter(function(v) { return v.k === o.k; })
-      .sort(function(a, b) { return (b.at || 0) - (a.at || 0); });
-    var pc = total ? Math.round(names.length * 100 / total) : 0;
-    return '<div style="flex:1; min-width:200px;">' +
-      '<div style="font-weight:800;">📅 ' + o.label + ' <span style="font-size:0.78rem; color:var(--text-muted);">(' + o.day + ')</span></div>' +
-      '<div style="font-size:1.7rem; font-weight:900; color:#34d399; line-height:1.2;">' + names.length + ' <span style="font-size:0.85rem; color:var(--text-muted);">vote' + (names.length === 1 ? '' : 's') + ' • ' + pc + '%</span></div>' +
-      '<div style="height:8px; border-radius:6px; background:rgba(148,163,184,0.2); overflow:hidden; margin:4px 0 6px 0;"><div style="height:100%; width:' + pc + '%; background:#34d399;"></div></div>' +
-      '<div style="font-size:0.8rem; color:#cbd5e1; line-height:1.5;">' + (names.length ? names.slice(0, 6).map(function(v) { return esc(v.name || v.studentId); }).join(', ') + (names.length > 6 ? ' +' + (names.length - 6) + ' more' : '') : '<span style="color:var(--text-muted);">No votes yet</span>') + '</div>' +
-    '</div>';
-  }).join('');
+  if (cloud.role !== 'admin' || !picnicActive()) return '';
+  var c = picnicCounts(), open = picnicFoodOpen(), studs = DB.get(K.U).filter(isActiveStu).length;
+  var sBy = picnicLatest(PICNIC.stars), sAll = Object.keys(sBy).map(function(id) { return sBy[id]; });
+  var avg = sAll.length ? (sAll.reduce(function(s, v) { return s + Number(v.k.slice(1)); }, 0) / sAll.length) : 0;
+  var cell = function(t, n, col, names) {
+    return '<div style="flex:1; min-width:150px;"><div style="font-weight:800;">' + t + '</div><div style="font-size:1.7rem; font-weight:900; color:' + col + '; line-height:1.2;">' + n + '</div>' +
+      '<div style="font-size:0.78rem; color:#cbd5e1; line-height:1.5;">' + picnicNames(names, 5) + '</div></div>';
+  };
   return '<div class="card picnic-card" style="cursor:pointer;" onclick="openPicnicAdmin()">' +
     '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">' +
-      '<div style="font-weight:900; font-size:1.1rem;">🎉 Picnic Vote <span style="font-size:0.8rem; font-weight:700; color:' + (open ? '#34d399' : '#f87171') + ';">• ' + (open ? 'OPEN' : 'CLOSED') + '</span> <span style="font-size:0.85rem; font-weight:700; color:#fde68a;">' + total + ' of ' + studs + ' students voted</span></div>' +
-      '<button type="button" class="btn btn-red btn-sm" onclick="event.stopPropagation(); openPicnicAdmin()">📋 All names • 🔔 Notify • ⏹ Stop</button>' +
+      '<div style="font-weight:900; font-size:1.1rem;">🎉 Picnic — 19 Dec, 11 AM <span style="font-size:0.8rem; font-weight:700; color:' + (open ? '#34d399' : '#f87171') + ';">• food vote ' + (open ? 'OPEN' : 'CLOSED') + '</span> <span style="font-size:0.85rem; font-weight:700; color:#fde68a;">' + c.total + ' of ' + studs + ' voted</span>' +
+        (sAll.length ? ' <span style="font-size:0.85rem; font-weight:700; color:#fcd34d;">⭐ ' + avg.toFixed(1) + ' (' + sAll.length + ')</span>' : '') + '</div>' +
+      '<button type="button" class="btn btn-red btn-sm" onclick="event.stopPropagation(); openPicnicAdmin()">📋 All names • 🔔 Notify</button>' +
     '</div>' +
-    '<div style="display:flex; gap:16px; flex-wrap:wrap;">' + cols + '</div>' +
+    '<div style="display:flex; gap:16px; flex-wrap:wrap;">' + cell('🥦 Veg', c.veg.length, '#34d399', c.veg) + cell('🍗 Chicken', c.nvc.length, '#f59e0b', c.nvc) + cell('🐟 Fish', c.nvf.length, '#38bdf8', c.nvf) + '</div>' +
   '</div>';
 }
 function updatePicnicBadge() {
   var d = document.getElementById('picnic-dash');
   if (d && cloud.role === 'admin') d.innerHTML = picnicDashHtml();
-  var b = document.getElementById('nav-picnic-badge');
+  var b = document.getElementById('nav-picnic-badge'), nav = document.getElementById('tab-btn-picnic');
+  if (nav) nav.classList.toggle('hidden', !picnicActive());
   if (!b) return;
-  var n = Object.keys(picnicLatest()).length;
+  var n = picnicCounts().total;
   b.textContent = n;
   b.classList.toggle('hidden', !n);
 }
@@ -14293,6 +14383,7 @@ function ebPlanTotals(st) {
   EB_PLAN_MARKS.forEach(function(k) { var n = Math.max(0, Math.floor(Number(plan[k]) || 0)); q += n; m += n * k; });
   var ex = Math.max(0, Math.floor(Number(st.planExtraN) || 0)), em = Number(st.planExtraM) || 0;
   if (ex && em > 0) { q += ex; m += ex * em; }
+  var mc = Math.max(0, Math.floor(Number(st.planMcq) || 0)); q += mc; m += mc;     // 1-mark MCQs
   return { q: q, m: m };
 }
 function ebPlanSet(k, v) {
@@ -14306,16 +14397,18 @@ function ebPlanExtra(which, v) {
   if (which === 'n') st.planExtraN = Math.max(0, Math.min(60, Math.floor(Number(v) || 0))); else st.planExtraM = Math.max(0, Math.min(100, Number(v) || 0));
   var el = document.getElementById('eb-plan-total'); if (el) el.innerHTML = ebPlanTotalHtml(ebPlanTotals(st));
 }
+function ebPlanMcq(v) { var st = examBuilderState; st.planMcq = Math.max(0, Math.min(60, Math.floor(Number(v) || 0))); var el = document.getElementById('eb-plan-total'); if (el) el.innerHTML = ebPlanTotalHtml(ebPlanTotals(st)); }
 function ebPlanTotalHtml(t) { return t.q ? '<b style="color:#fcd34d; font-size:1.05rem;">Total: ' + t.m + ' marks</b> <span style="color:var(--text-muted);">(' + t.q + ' question' + (t.q === 1 ? '' : 's') + ')</span>' : '<span style="color:var(--text-muted);">Type how many questions of each mark you want.</span>'; }
 function ebPlanHtml(st) {
   var plan = st.plan || {}, t = ebPlanTotals(st);
   return '<div style="background:#090d16; border:1px solid #f59e0b; border-radius:12px; padding:12px; margin:0 0 12px 0;">' +
     '<div style="font-weight:900; color:#fcd34d;">📐 Plan the paper by marks <span style="font-weight:600; font-size:0.76rem; color:var(--text-muted);">(optional)</span></div>' +
-    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">E.g. a 30-mark paper: <b>5 questions × 2 marks</b> + <b>2 questions × 10 marks</b>. Type how many questions of each mark, then press the button — the app picks them from the Question Bank (from the chapters ticked above; nothing ticked = all chapters). You can change the picked questions afterwards.</div>' +
+    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">E.g. a 30-mark paper: <b>5 questions × 2 marks</b> + <b>2 questions × 10 marks</b>. For 1 mark you can ask for written questions and/or <b>MCQ questions (with options)</b>. The total marks add up by themselves. Type how many questions of each mark, then press the button — the app picks them from the Question Bank (from the chapters ticked above; nothing ticked = all chapters). You can change the picked questions afterwards.</div>' +
     '<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:8px; margin-bottom:8px;">' +
       EB_PLAN_MARKS.map(function(k) {
         return '<div><label class="label" style="font-size:0.74rem;">' + k + ' mark' + (k === 1 ? '' : 's') + ' ×</label><input type="number" min="0" max="60" class="input" style="margin:0;" value="' + (plan[k] ? plan[k] : '') + '" placeholder="0" oninput="ebPlanSet(' + k + ', this.value)"></div>';
       }).join('') +
+      '<div><label class="label" style="font-size:0.74rem;">1 mark MCQ (options) ×</label><input type="number" min="0" max="60" class="input" style="margin:0;" value="' + (st.planMcq ? st.planMcq : '') + '" placeholder="0" oninput="ebPlanMcq(this.value)"></div>' +
       '<div><label class="label" style="font-size:0.74rem;">other: how many ×</label><input type="number" min="0" max="60" class="input" style="margin:0;" value="' + (st.planExtraN || '') + '" placeholder="0" oninput="ebPlanExtra(\'n\', this.value)"></div>' +
       '<div><label class="label" style="font-size:0.74rem;">… marks each</label><input type="number" min="0" max="100" class="input" style="margin:0;" value="' + (st.planExtraM || '') + '" placeholder="e.g. 7" oninput="ebPlanExtra(\'m\', this.value)"></div>' +
     '</div>' +
@@ -14329,21 +14422,30 @@ function ebPlanFill() {
   if (!t.q) { showToast('Type how many questions of each mark first.', 'error'); return; }
   var all = examPoolOrdered(st), freshN = all.freshN || 0;
   var groups = [];
-  EB_PLAN_MARKS.forEach(function(k) { var n = Math.max(0, Math.floor(Number((st.plan || {})[k]) || 0)); if (n) groups.push({ m: k, n: n }); });
+  EB_PLAN_MARKS.forEach(function(k) { var n = Math.max(0, Math.floor(Number((st.plan || {})[k]) || 0)); if (n) groups.push({ m: k, n: n, mcq: false }); });
   var ex = Math.max(0, Math.floor(Number(st.planExtraN) || 0)), em = Number(st.planExtraM) || 0;
-  if (ex && em > 0) { var g = groups.find(function(x) { return x.m === em; }); if (g) g.n += ex; else groups.push({ m: em, n: ex }); }
-  groups.sort(function(a, b) { return a.m - b.m; });
-  var used = {}, order = [], marks = {}, missing = 0, parts = [];
+  if (ex && em > 0) { var g = groups.find(function(x) { return x.m === em && !x.mcq; }); if (g) g.n += ex; else groups.push({ m: em, n: ex, mcq: false }); }
+  var mc = Math.max(0, Math.floor(Number(st.planMcq) || 0));
+  if (mc) groups.push({ m: 1, n: mc, mcq: true });
+  // the 1-mark MCQs come first (Q1, Q2 …), then the written questions by marks
+  groups.sort(function(a, b) { return (a.m - b.m) || ((b.mcq ? 1 : 0) - (a.mcq ? 1 : 0)); });
+  var used = {}, order = [], marks = {}, mcqIds = {}, missing = 0, parts = [];
   groups.forEach(function(g) {
     var want = g.m <= 2 ? 'Easy' : (g.m <= 4 ? 'Medium' : 'Hard'), got = 0;
-    var rank = function(q, i) { var d = q.difficulty === 'Easy' || q.difficulty === 'Hard' ? q.difficulty : 'Medium'; return (i >= freshN ? 100 : 0) + (d === want ? 0 : (d === 'Medium' || want === 'Medium' ? 1 : 2)); };
-    var cand = all.map(function(q, i) { return { q: q, r: rank(q, i), i: i }; }).filter(function(x) { return !used[x.q.id]; }).sort(function(a, b) { return a.r - b.r || a.i - b.i; });
-    for (var i = 0; i < cand.length && got < g.n; i++) { var q = cand[i].q; used[q.id] = 1; order.push(q.id); marks[q.id] = g.m; got++; }
+    var rank = function(q, i) {
+      var d = q.difficulty === 'Easy' || q.difficulty === 'Hard' ? q.difficulty : 'Medium';
+      var typeBad = g.mcq ? 0 : (hasOptions(q) ? 3 : 0);          // a written question: one without options first
+      return typeBad * 10 + (i >= freshN ? 100 : 0) + (d === want ? 0 : (d === 'Medium' || want === 'Medium' ? 1 : 2));
+    };
+    var cand = all.map(function(q, i) { return { q: q, r: rank(q, i), i: i }; })
+      .filter(function(x) { return !used[x.q.id] && (!g.mcq || hasOptions(x.q)); })
+      .sort(function(a, b) { return a.r - b.r || a.i - b.i; });
+    for (var i = 0; i < cand.length && got < g.n; i++) { var q = cand[i].q; used[q.id] = 1; order.push(q.id); marks[q.id] = g.m; if (g.mcq) mcqIds[q.id] = true; got++; }
     missing += g.n - got;
-    parts.push(got + '×' + g.m);
+    parts.push(got + '×' + g.m + (g.mcq ? ' MCQ' : ''));
   });
-  if (!order.length) { showToast('No questions found in the Question Bank for these chapters.', 'error'); return; }
-  st.repick = true; st.pickIds = {}; order.forEach(function(id) { st.pickIds[id] = true; }); st.pickOrder = order.slice(); st.qMarks = marks; st.pickOpen = true;
+  if (!order.length) { showToast('No questions found in the Question Bank for these chapters' + (mc ? ' (MCQ needs questions that have options)' : '') + '.', 'error'); return; }
+  st.repick = true; st.pickIds = {}; order.forEach(function(id) { st.pickIds[id] = true; }); st.pickOrder = order.slice(); st.qMarks = marks; st.qMcq = mcqIds; st.pickOpen = true;
   renderExamBuilderModalBody();
   var tot = order.reduce(function(s, id) { return s + marks[id]; }, 0);
   showToast('✅ Picked ' + order.length + ' question(s): ' + parts.join(' + ') + ' = ' + tot + ' marks.' + (missing ? ' ⚠️ ' + missing + ' short — the Question Bank has too few for the rest.' : ''), missing ? 'error' : 'success');
@@ -14389,8 +14491,9 @@ function openExamBuilderModal(testId, mode) {
   st.pickIds = {};
   // marks of single questions (1, 2, 3, 5 … in one paper): only those that differ from the exam's usual marks
   st.qMarks = {};
-  if (existing) (existing.questions || []).forEach(function(q) { if (q.id && Number(q.marks) > 0 && Number(q.marks) !== Number(existing.defaultMarksPerQ || 2) && !(existing.examFormatMode === 'AS_IS' && q.qType === 'Subjective' && Number(q.marks) === Number(existing.subjMarks || 4))) st.qMarks[q.id] = Number(q.marks); });
-  st.pickOpen = false; st.plan = {}; st.planExtraN = 0; st.planExtraM = 0;
+  if (existing) (existing.questions || []).forEach(function(q) { if (q.id && Number(q.marks) > 0 && (existing.examFormatMode === 'Subjective' || Number(q.marks) !== Number(existing.defaultMarksPerQ || 2)) && !(existing.examFormatMode === 'AS_IS' && q.qType === 'Subjective' && Number(q.marks) === Number(existing.subjMarks || 4))) st.qMarks[q.id] = Number(q.marks); });
+  st.pickOpen = false; st.plan = {}; st.planExtraN = 0; st.planExtraM = 0; st.planMcq = 0; st.qMcq = {};
+  if (existing) (existing.questions || []).forEach(function(q) { if (q.id && q.paperMcq) st.qMcq[q.id] = true; });
   onlyPickInit('exam', existing && existing.onlyFor, renderExamBuilderModalBody);
   renderExamBuilderModalBody();
   document.getElementById('row-editor-modal').classList.remove('hidden');
@@ -14479,10 +14582,16 @@ function ebRerenderKeepScroll() {
 }
 function ebPick(id, on) {
   var st0 = examBuilderState; st0.pickOrder = st0.pickOrder || [];
-  if (on) { st0.pickIds[id] = true; if (st0.pickOrder.indexOf(id) === -1) st0.pickOrder.push(id); } else delete st0.pickIds[id];
+  if (on) { st0.pickIds[id] = true; if (st0.pickOrder.indexOf(id) === -1) st0.pickOrder.push(id); if (st0.examFormatMode === 'Subjective' && !(st0.qMarks && st0.qMarks[id] > 0)) { st0.qMarks = st0.qMarks || {}; st0.qMarks[id] = 1; } } else { delete st0.pickIds[id]; if (st0.qMcq) delete st0.qMcq[id]; }
   ebRerenderKeepScroll();
 }
 // 🗂 the ticked questions in the order of the paper (Q1, Q2 …): the order they were ticked, changed with ▲ ▼ / "sort by marks"
+// a ticked question that has options can be asked as a 1-mark MCQ in a written paper
+function ebQMcq(id, on) {
+  var st = examBuilderState; st.qMcq = st.qMcq || {};
+  if (on) { st.qMcq[id] = true; st.qMarks = st.qMarks || {}; st.qMarks[id] = 1; } else delete st.qMcq[id];
+  ebRerenderKeepScroll();
+}
 function ebPickSeq(st) {
   var seen = {}, seq = [];
   (st.pickOrder || []).forEach(function(id) { if (st.pickIds[id] && !seen[id]) { seen[id] = 1; seq.push(id); } });
@@ -14515,7 +14624,7 @@ function ebPickAll(on) {
   DB.get(K.QB).forEach(function(q) {
     if ((q.partition || 'Class 12') !== st.targetClass || !ebHasChoice(st) || !ebMatches(st, q)) return;
     if (st.filterDifficulty && st.filterDifficulty !== 'ALL' && (q.difficulty || 'Medium') !== st.filterDifficulty) return;
-    if (on) { st.pickIds[q.id] = true; st.pickOrder = st.pickOrder || []; if (st.pickOrder.indexOf(q.id) === -1) st.pickOrder.push(q.id); } else delete st.pickIds[q.id];
+    if (on) { st.pickIds[q.id] = true; st.pickOrder = st.pickOrder || []; if (st.pickOrder.indexOf(q.id) === -1) st.pickOrder.push(q.id); if (st.examFormatMode === 'Subjective' && !(st.qMarks && st.qMarks[q.id] > 0)) { st.qMarks = st.qMarks || {}; st.qMarks[q.id] = 1; } } else delete st.pickIds[q.id];
   });
   ebRerenderKeepScroll();
 }
@@ -14628,12 +14737,14 @@ function renderExamBuilderModalBody() {
       '</div>'
     : '';
   var mixed = st.examFormatMode === 'AS_IS';
+  var wr = st.examFormatMode === 'Subjective';      // a written paper: the marks come from the questions themselves (no "per question" box)
   var totalMarks = mixed ? ((N - Math.min(N, st.subjCount)) * st.marksPerQuestion + Math.min(N, st.subjCount) * st.subjMarks) : (N * st.marksPerQuestion);
   // hand-picked questions: the marks of each one (its own marks, else the usual marks)
   if (pickList.length) totalMarks = pickList.reduce(function(a, q) {
-    return a + Number(st.qMarks && st.qMarks[q.id] > 0 ? st.qMarks[q.id] : (mixed && !hasOptions(q) ? st.subjMarks : st.marksPerQuestion));
+    return a + Number(st.qMarks && st.qMarks[q.id] > 0 ? st.qMarks[q.id] : (wr ? 1 : (mixed && !hasOptions(q) ? st.subjMarks : st.marksPerQuestion)));
   }, 0);
   var subjLike = st.examFormatMode === 'Subjective' || mixed;
+  if (wr) { short = !pickList.length; if (!pickList.length) totalMarks = 0; }   // a written paper: only the picked questions count
 
   var modeBtn = function(val, label) {
     return '<button type="button" class="btn btn-sm ' + (st.examFormatMode === val ? 'btn-amber' : 'btn-slate') + '" onclick="ebSet(\'examFormatMode\', \'' + val + '\', true)">' + label + '</button>';
@@ -14645,7 +14756,7 @@ function renderExamBuilderModalBody() {
     return '<div style="flex:1; min-width:90px;"><label class="label" style="color:' + col + ';">' + d + ' <span style="color:var(--text-muted); font-weight:500;">(' + avD[d] + ' available)</span></label>' +
       '<input type="number" min="0" class="input" style="margin:0;" value="' + (Number(st.mix[d]) || 0) + '" onchange="examBuilderState.mix.' + d + '=Math.max(0, Math.floor(Number(this.value) || 0)); examBuilderState.repick=true; renderExamBuilderModalBody()"></div>';
   };
-  var howToPick = (pickList.length || st.examFormatMode === 'AS_IS') ? '' :
+  var howToPick = (pickList.length || st.examFormatMode === 'AS_IS' || st.examFormatMode === 'Subjective') ? '' :
     '<div style="background:#090d16; border:1px solid #334155; border-radius:14px; padding:12px 14px; margin:12px 0 0 0;">' +
       '<div style="font-weight:800; color:#fcd34d; margin-bottom:6px;">🎲 How should the app choose the questions?</div>' +
       '<label class="col-pill" style="cursor:pointer; margin-bottom:6px;"><input type="radio" name="eb-howpick" ' + (st.useMix ? '' : 'checked') + ' onchange="ebSet(\'useMix\', false, true)"> Any difficulty — just the number of questions</label>' +
@@ -14672,6 +14783,7 @@ function renderExamBuilderModalBody() {
       '<input type="checkbox" class="stu-chk" style="margin-top:3px;" ' + (st.pickIds[q.id] ? 'checked' : '') + ' onchange="ebPick(\'' + escA(q.id) + '\', this.checked)">' +
       // 🔢 the marks of THIS question (1, 2, 3, 5 …) — shown once it is ticked; empty = "Marks per question" below
       (st.pickIds[q.id] ? '<span style="flex-shrink:0; width:74px;" onclick="event.stopPropagation()"><span style="display:block; font-size:0.66rem; color:#fcd34d;">Marks</span><input type="number" min="0.25" step="0.25" class="input" style="margin:0; padding:4px 6px; width:70px;" placeholder="' + Number(subjLike && mixed && !hasOptions(q) ? st.subjMarks : st.marksPerQuestion) + '" value="' + (st.qMarks && st.qMarks[q.id] ? Number(st.qMarks[q.id]) : '') + '" onclick="event.stopPropagation()" onchange="ebQMarks(\'' + escA(q.id) + '\', this.value)"></span>' : '') +
+      (wr && st.pickIds[q.id] && !noOpt ? '<label style="flex-shrink:0; font-size:0.68rem; color:#93c5fd;" onclick="event.stopPropagation()"><input type="checkbox" ' + (st.qMcq && st.qMcq[q.id] ? 'checked ' : '') + 'onchange="ebQMcq(\'' + escA(q.id) + '\', this.checked)"> MCQ</label>' : '') +
       '<span style="flex:1; min-width:0;">' +
         '<span style="font-size:0.72rem; color:#fcd34d;">📚 ' + esc(chapterOf(q)) + ' • ' + esc(q.difficulty || 'Medium') + '</span>' +
         (usedTxt[normQText(q.text)] ? ' <span class="badge" style="background:#334155; font-size:0.66rem;">used before</span>' : '') +
@@ -14733,17 +14845,17 @@ function renderExamBuilderModalBody() {
 
     '<div class="grid-2">' +
       '<div><label class="label">③ Exam format</label><div style="display:flex; gap:6px; flex-wrap:wrap;">' + (jeeMode ? '<span class="badge badge-mcq" style="padding:8px 12px;">🔘 MCQ only (JEE)</span>' : modeBtn('MCQ', '🔘 MCQ') + modeBtn('Subjective', '✍️ Subjective') + modeBtn('AS_IS', '📋 Mixed')) + '</div></div>' +
-      '<div><label class="label">Questions per student</label><input type="number" min="1" class="input" style="margin:0;" value="' + N + '" ' + (pickList.length ? 'disabled title="= the ticked questions"' : (useMix ? 'disabled title="= Easy + Medium + Hard"' : '')) + ' onchange="ebSet(\'questionsPerStudent\', Math.max(1, Number(this.value)), true)"></div>' +
+      (wr ? '' : '<div><label class="label">Questions per student</label><input type="number" min="1" class="input" style="margin:0;" value="' + N + '" ' + (pickList.length ? 'disabled title="= the ticked questions"' : (useMix ? 'disabled title="= Easy + Medium + Hard"' : '')) + ' onchange="ebSet(\'questionsPerStudent\', Math.max(1, Number(this.value)), true)"></div>') +
     '</div>' +
     noOptBox +
     howToPick +
     (mixed ? '<div class="grid-2" style="margin-top:8px;"><div><label class="label">How many of them are Subjective?</label><input type="number" min="0" class="input" style="margin:0;" value="' + st.subjCount + '" onchange="ebSet(\'subjCount\', Math.max(0, Number(this.value)), true)"></div><div><label class="label">Marks per Subjective question</label><input type="number" min="1" class="input" style="margin:0;" value="' + st.subjMarks + '" onchange="examBuilderState.subjMarks=Math.max(1, Number(this.value)); renderExamBuilderModalBody()"></div></div>' : '') +
 
     '<div class="grid-3" style="margin-top:10px;">' +
-      '<div><label class="label">Marks per ' + (mixed ? 'MCQ' : 'question') + ' (type any number)</label>' +
+      (wr ? '' : '<div><label class="label">Marks per ' + (mixed ? 'MCQ' : 'question') + ' (type any number)</label>' +
         '<input type="number" min="0.25" step="0.25" class="input" style="margin:0 0 6px 0;" value="' + Number(st.marksPerQuestion) + '" onchange="examBuilderState.marksPerQuestion=Math.max(0.25, Number(this.value) || 1); renderExamBuilderModalBody()">' +
-        '<div style="display:flex; gap:4px; flex-wrap:wrap;">' + marksBtn(1) + marksBtn(2) + marksBtn(3) + marksBtn(4) + marksBtn(5) + '</div></div>' +
-      '<div><label class="label">Negative marks (MCQ)</label><input type="number" min="0" step="0.25" class="input" style="margin:0;" value="' + Number(st.negativeMarking) + '" onchange="examBuilderState.negativeMarking=Math.max(0, Number(this.value))"></div>' +
+        '<div style="display:flex; gap:4px; flex-wrap:wrap;">' + marksBtn(1) + marksBtn(2) + marksBtn(3) + marksBtn(4) + marksBtn(5) + '</div></div>') +
+      (wr ? '' : '<div><label class="label">Negative marks (MCQ)</label><input type="number" min="0" step="0.25" class="input" style="margin:0;" value="' + Number(st.negativeMarking) + '" onchange="examBuilderState.negativeMarking=Math.max(0, Number(this.value))"></div>') +
       '<div><label class="label">⏱ Duration (minutes)</label><div class="stepper-wrap"><button type="button" class="stepper-btn" onclick="adjustExamDuration(-5)">-5</button><input type="number" id="eb-duration-val" value="' + st.duration + '" onchange="examBuilderState.duration=Math.max(1, Number(this.value))" style="width:60px; text-align:center;"><button type="button" class="stepper-btn" onclick="adjustExamDuration(5)">+5</button></div></div>' +
     '</div>' +
 
@@ -14764,10 +14876,10 @@ function renderExamBuilderModalBody() {
     '</div>' +
 
     '<div style="padding:10px 12px; border-radius:10px; background:' + (short ? 'rgba(220,38,38,0.15)' : 'rgba(5,150,105,0.15)') + '; font-size:0.84rem; margin-bottom:12px;">' +
-      (short ? '⚠️ ' : '✅ ') + '<b>' + avail + '</b> question(s) available for this exam' +
-      (pickList.length ? '' : ' <span style="color:var(--text-muted);">(Easy ' + avD.Easy + ' • Medium ' + avD.Medium + ' • Hard ' + avD.Hard + ')</span>') +
+      (short ? '⚠️ ' : '✅ ') + (wr ? '<b>' + pickList.length + '</b> question(s) in this paper' : '<b>' + avail + '</b> question(s) available for this exam') +
+      (pickList.length || wr ? '' : ' <span style="color:var(--text-muted);">(Easy ' + avD.Easy + ' • Medium ' + avD.Medium + ' • Hard ' + avD.Hard + ')</span>') +
       (excl.length ? ' <span style="color:var(--text-muted);">(left out: ' + excl.join(', ') + ')</span>' : '') +
-      (mixShort.length ? ' — not enough: ' + mixShort.join(', ') + '. Tick more chapters or lower the numbers.' : (short ? ' — you asked for ' + N + '. Select more chapters or lower the number.' : '')) +
+      (mixShort.length ? ' — not enough: ' + mixShort.join(', ') + '. Tick more chapters or lower the numbers.' : (short ? (wr ? ' — no question yet: fill the 📐 plan above and press “Pick the questions”, or tick questions by hand.' : ' — you asked for ' + N + '. Select more chapters or lower the number.') : '')) +
       (!pickList.length && st.variety && !mixed && avail > N ? '<br>🎯 Each student gets a different set of ' + N + ' from a pool of up to ' + Math.min(avail, N * 3) + '.' : '') +
       '<br><span style="color:#fcd34d; font-weight:800;">Total marks: ' + totalMarks + '</span>' +
     '</div>' +
@@ -14795,6 +14907,11 @@ function saveExamFromBuilder() {
     if (N < 1) { showToast('Enter how many Easy / Medium / Hard questions you want.', 'error'); return; }
   }
   var selected;
+  // ✍️ a written paper is made only from picked questions (each with its own marks): nothing picked yet → the plan is used
+  if (st.examFormatMode === 'Subjective' && !Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; }) && !(st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length)) {
+    if (ebPlanTotals(st).q) ebPlanFill();
+    if (!Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; })) { showToast('Add questions first: fill the 📐 plan and press “Pick the questions”, or tick questions by hand.', 'error'); return; }
+  }
   var picked = DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && (q.partition || 'Class 12') === st.targetClass; });
   // 🗂 in the order the teacher arranged (Q1, Q2 …)
   var pickPos = {}; ebPickSeq(st).forEach(function(id, i) { pickPos[id] = i; });
@@ -14807,7 +14924,13 @@ function saveExamFromBuilder() {
       var subj = st.examFormatMode === 'Subjective' || (mixed && !hasOptions(q));
       c.qType = subj ? 'Subjective' : 'MCQ';
       // 🔢 the question's own marks (1, 2, 3, 5 …), else the exam's usual marks
-      c.marks = Number(st.qMarks && st.qMarks[q.id] > 0 ? st.qMarks[q.id] : (subj && mixed ? (st.subjMarks || 4) : (st.marksPerQuestion || 2)));
+      c.marks = Number(st.qMarks && st.qMarks[q.id] > 0 ? st.qMarks[q.id] : (st.examFormatMode === 'Subjective' ? 1 : (subj && mixed ? (st.subjMarks || 4) : (st.marksPerQuestion || 2))));
+      // a 1-mark MCQ inside a written paper: the options are printed, the student writes the right option; the key is the right option
+      if (st.examFormatMode === 'Subjective' && st.qMcq && st.qMcq[q.id] && hasOptions(q)) {
+        c.paperMcq = true;
+        var ci = Math.max(0, Number(q.correct) || 0);
+        if (!c.answerText) c.answerText = String.fromCharCode(65 + ci) + ') ' + (q.options[ci] || '');
+      } else { delete c.paperMcq; }
       return c;
     });
   } else if (st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length) {
@@ -14918,6 +15041,7 @@ function saveExamFromBuilder() {
   closeModal();
   switchAdminTab(isJeeFolder(testObj.targetBatch) ? 'jee-tests' : 'tests');
   showToast('✅ Exam saved and published for ' + testObj.targetBatch + '!', 'success');
+  if (testObj.examFormatMode === 'Subjective' && !jeeMode) setTimeout(function() { openTestQuestions(testObj.id); showToast('📝 Look through the paper — change / replace any question, or download the PDF below. Everyone gets the same questions.', 'success'); }, 600);
   if (endMs - startMs < testObj.duration * 60000) showToast('Note: the window is shorter than the duration — students get only the time left in the window.', 'error');
 }
 
@@ -14979,7 +15103,7 @@ function renderAdminTestsContent() {
       '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
         '<button type="button" onclick="openExamBuilderModal(\'' + escA(t.id) + '\')" class="btn btn-amber btn-sm">✏️ Edit</button>' +
         '<button type="button" onclick="openTestQuestions(\'' + escA(t.id) + '\')" class="btn btn-purple btn-sm">👁️ Questions (' + (t.questions || []).length + ')</button>' +
-        '<button type="button" onclick="testQuestionsPdf(\'' + escA(t.id) + '\', false)" class="btn btn-slate btn-sm">📄 PDF</button>' +
+        '<button type="button" onclick="testQuestionsPdf(\'' + escA(t.id) + '\', false)" class="btn btn-slate btn-sm">📄 ' + (fmt === 'Subjective' ? 'Question paper PDF' : 'PDF') + '</button>' +
         (function() { var bad = (t.questions || []).filter(function(q) { return keyCheck(q); }).length; return bad ? '<button type="button" onclick="openKeyFixAll()" class="btn btn-amber btn-sm blink-live">⚠️ ' + bad + ' answer key(s) wrong? Fix</button>' : ''; })() +
         '<button type="button" onclick="markExamSeen(\'' + escA(t.id) + '\'); resultsTestFilter=\'' + escA(t.id) + '\'; switchAdminTab(\'results\')" class="btn btn-teal btn-sm">📊 Results' + (nNew ? ' (🔴 ' + nNew + ' new)' : '') + '</button>' +
         '<button type="button" onclick="waExamResults(\'' + escA(t.id) + '\')" class="btn btn-green btn-sm" title="Each guardian gets the marks / a missed-exam warning on WhatsApp">📲 Results → guardians</button>' +

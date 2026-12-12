@@ -62,8 +62,11 @@ self.addEventListener('push', function (e) {
     vibrate: [200, 100, 200],
     data: { tab: d.tab || '' }
   };
-  // 🎉 picnic vote (for a few days only): two vote buttons right in the notification
-  if (/^picnic/.test(d.tag || '')) {
+  // 🎉 picnic (until 20 Dec 2026): the food vote has three buttons right in the notification
+  if (d.tag === 'picnic2') {
+    opts.actions = [{ action: 'pv_veg', title: '🥦 Veg' }, { action: 'pv_nvc', title: '🍗 Chicken' }, { action: 'pv_nvf', title: '🐟 Fish' }];
+    opts.requireInteraction = true;
+  } else if (/^picnic1/.test(d.tag || '')) {
     opts.actions = [{ action: 'pv_d19', title: '📅 19 Dec' }, { action: 'pv_j03', title: '📅 3 Jan' }];
     opts.requireInteraction = true;
   }

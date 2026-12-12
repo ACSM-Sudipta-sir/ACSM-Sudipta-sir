@@ -3948,7 +3948,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261210200326';
+var APP_BUILD = '20261212224617';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -14286,6 +14286,68 @@ function onlyBadge(ids) {
   var nm = onlyNames(ids);
   return '<span class="badge" style="background:#4c1d95; color:#e9d5ff;" title="' + escA(nm.join(', ')) + '">👤 Only for ' + ids.length + ': ' + esc(nm.slice(0, 3).join(', ')) + (nm.length > 3 ? ' …' : '') + '</span>';
 }
+// ===== 📐 Written paper by marks: "5 questions of 2 marks + 2 of 10 marks …" → the app picks them from the Question Bank =====
+var EB_PLAN_MARKS = [1, 2, 3, 4, 5, 6, 8, 10];
+function ebPlanTotals(st) {
+  var plan = st.plan || {}, q = 0, m = 0;
+  EB_PLAN_MARKS.forEach(function(k) { var n = Math.max(0, Math.floor(Number(plan[k]) || 0)); q += n; m += n * k; });
+  var ex = Math.max(0, Math.floor(Number(st.planExtraN) || 0)), em = Number(st.planExtraM) || 0;
+  if (ex && em > 0) { q += ex; m += ex * em; }
+  return { q: q, m: m };
+}
+function ebPlanSet(k, v) {
+  var st = examBuilderState; st.plan = st.plan || {};
+  st.plan[k] = Math.max(0, Math.min(60, Math.floor(Number(v) || 0)));
+  var t = ebPlanTotals(st), el = document.getElementById('eb-plan-total');
+  if (el) el.innerHTML = ebPlanTotalHtml(t);
+}
+function ebPlanExtra(which, v) {
+  var st = examBuilderState;
+  if (which === 'n') st.planExtraN = Math.max(0, Math.min(60, Math.floor(Number(v) || 0))); else st.planExtraM = Math.max(0, Math.min(100, Number(v) || 0));
+  var el = document.getElementById('eb-plan-total'); if (el) el.innerHTML = ebPlanTotalHtml(ebPlanTotals(st));
+}
+function ebPlanTotalHtml(t) { return t.q ? '<b style="color:#fcd34d; font-size:1.05rem;">Total: ' + t.m + ' marks</b> <span style="color:var(--text-muted);">(' + t.q + ' question' + (t.q === 1 ? '' : 's') + ')</span>' : '<span style="color:var(--text-muted);">Type how many questions of each mark you want.</span>'; }
+function ebPlanHtml(st) {
+  var plan = st.plan || {}, t = ebPlanTotals(st);
+  return '<div style="background:#090d16; border:1px solid #f59e0b; border-radius:12px; padding:12px; margin:0 0 12px 0;">' +
+    '<div style="font-weight:900; color:#fcd34d;">📐 Plan the paper by marks <span style="font-weight:600; font-size:0.76rem; color:var(--text-muted);">(optional)</span></div>' +
+    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">E.g. a 30-mark paper: <b>5 questions × 2 marks</b> + <b>2 questions × 10 marks</b>. Type how many questions of each mark, then press the button — the app picks them from the Question Bank (from the chapters ticked above; nothing ticked = all chapters). You can change the picked questions afterwards.</div>' +
+    '<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:8px; margin-bottom:8px;">' +
+      EB_PLAN_MARKS.map(function(k) {
+        return '<div><label class="label" style="font-size:0.74rem;">' + k + ' mark' + (k === 1 ? '' : 's') + ' ×</label><input type="number" min="0" max="60" class="input" style="margin:0;" value="' + (plan[k] ? plan[k] : '') + '" placeholder="0" oninput="ebPlanSet(' + k + ', this.value)"></div>';
+      }).join('') +
+      '<div><label class="label" style="font-size:0.74rem;">other: how many ×</label><input type="number" min="0" max="60" class="input" style="margin:0;" value="' + (st.planExtraN || '') + '" placeholder="0" oninput="ebPlanExtra(\'n\', this.value)"></div>' +
+      '<div><label class="label" style="font-size:0.74rem;">… marks each</label><input type="number" min="0" max="100" class="input" style="margin:0;" value="' + (st.planExtraM || '') + '" placeholder="e.g. 7" oninput="ebPlanExtra(\'m\', this.value)"></div>' +
+    '</div>' +
+    '<div id="eb-plan-total" style="margin-bottom:8px;">' + ebPlanTotalHtml(t) + '</div>' +
+    '<button type="button" class="btn btn-amber btn-sm" onclick="ebPlanFill()">🎲 Pick the questions for this plan</button>' +
+  '</div>';
+}
+// picks the questions: 1-mark first … 10-mark last (Q1, Q2 …); small marks get easier questions, big marks harder ones
+function ebPlanFill() {
+  var st = examBuilderState, t = ebPlanTotals(st);
+  if (!t.q) { showToast('Type how many questions of each mark first.', 'error'); return; }
+  var all = examPoolOrdered(st), freshN = all.freshN || 0;
+  var groups = [];
+  EB_PLAN_MARKS.forEach(function(k) { var n = Math.max(0, Math.floor(Number((st.plan || {})[k]) || 0)); if (n) groups.push({ m: k, n: n }); });
+  var ex = Math.max(0, Math.floor(Number(st.planExtraN) || 0)), em = Number(st.planExtraM) || 0;
+  if (ex && em > 0) { var g = groups.find(function(x) { return x.m === em; }); if (g) g.n += ex; else groups.push({ m: em, n: ex }); }
+  groups.sort(function(a, b) { return a.m - b.m; });
+  var used = {}, order = [], marks = {}, missing = 0, parts = [];
+  groups.forEach(function(g) {
+    var want = g.m <= 2 ? 'Easy' : (g.m <= 4 ? 'Medium' : 'Hard'), got = 0;
+    var rank = function(q, i) { var d = q.difficulty === 'Easy' || q.difficulty === 'Hard' ? q.difficulty : 'Medium'; return (i >= freshN ? 100 : 0) + (d === want ? 0 : (d === 'Medium' || want === 'Medium' ? 1 : 2)); };
+    var cand = all.map(function(q, i) { return { q: q, r: rank(q, i), i: i }; }).filter(function(x) { return !used[x.q.id]; }).sort(function(a, b) { return a.r - b.r || a.i - b.i; });
+    for (var i = 0; i < cand.length && got < g.n; i++) { var q = cand[i].q; used[q.id] = 1; order.push(q.id); marks[q.id] = g.m; got++; }
+    missing += g.n - got;
+    parts.push(got + '×' + g.m);
+  });
+  if (!order.length) { showToast('No questions found in the Question Bank for these chapters.', 'error'); return; }
+  st.repick = true; st.pickIds = {}; order.forEach(function(id) { st.pickIds[id] = true; }); st.pickOrder = order.slice(); st.qMarks = marks; st.pickOpen = true;
+  renderExamBuilderModalBody();
+  var tot = order.reduce(function(s, id) { return s + marks[id]; }, 0);
+  showToast('✅ Picked ' + order.length + ' question(s): ' + parts.join(' + ') + ' = ' + tot + ' marks.' + (missing ? ' ⚠️ ' + missing + ' short — the Question Bank has too few for the rest.' : ''), missing ? 'error' : 'success');
+}
 function openExamBuilderModal(testId, mode) {
   var existing = testId ? DB.get(K.T).find(function(t) { return t.id === testId; }) : null;
   var mf = modeFolders();
@@ -14328,7 +14390,7 @@ function openExamBuilderModal(testId, mode) {
   // marks of single questions (1, 2, 3, 5 … in one paper): only those that differ from the exam's usual marks
   st.qMarks = {};
   if (existing) (existing.questions || []).forEach(function(q) { if (q.id && Number(q.marks) > 0 && Number(q.marks) !== Number(existing.defaultMarksPerQ || 2) && !(existing.examFormatMode === 'AS_IS' && q.qType === 'Subjective' && Number(q.marks) === Number(existing.subjMarks || 4))) st.qMarks[q.id] = Number(q.marks); });
-  st.pickOpen = false;
+  st.pickOpen = false; st.plan = {}; st.planExtraN = 0; st.planExtraM = 0;
   onlyPickInit('exam', existing && existing.onlyFor, renderExamBuilderModalBody);
   renderExamBuilderModalBody();
   document.getElementById('row-editor-modal').classList.remove('hidden');
@@ -14667,7 +14729,7 @@ function renderExamBuilderModalBody() {
 
     '<label class="label">② Chapters &amp; topics (tick the whole chapter, or open it ▸ and tick single topics — nothing ticked = all chapters)</label>' +
     chips +
-    picker + orderBox +
+    picker + orderBox + (st.examFormatMode === 'Subjective' && st.repick !== false ? ebPlanHtml(st) : '') +
 
     '<div class="grid-2">' +
       '<div><label class="label">③ Exam format</label><div style="display:flex; gap:6px; flex-wrap:wrap;">' + (jeeMode ? '<span class="badge badge-mcq" style="padding:8px 12px;">🔘 MCQ only (JEE)</span>' : modeBtn('MCQ', '🔘 MCQ') + modeBtn('Subjective', '✍️ Subjective') + modeBtn('AS_IS', '📋 Mixed')) + '</div></div>' +

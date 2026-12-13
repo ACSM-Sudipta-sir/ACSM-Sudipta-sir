@@ -3951,7 +3951,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261213094847';
+var APP_BUILD = '20261213101139';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15185,7 +15185,7 @@ function studentExamCardHtml(t) {
     var paperUpload = isPaperExam(t) && ((Date.now() <= sheetDeadline(t, sub) && !sub.sheetReport) || !!(sub.sheetReport && sub.sheetReport.resubmit));
     action =
       '<div style="margin-bottom:10px; padding:8px 12px; background:rgba(5,150,105,0.2); border:1px solid #059669; border-radius:8px; font-size:0.84rem; color:#6ee7b7;">✅ Submitted' +
-        (isPaperExam(t) && pend && !sub.sheetReport ? ' — <span style="color:#fcd34d;">marks after the teacher checks your answer sheet</span>' : ' — Score: <b>' + sub.score + ' / ' + sub.maxScore + '</b>' + (pend ? ' <span style="color:#fcd34d;">(written part will be reviewed)</span>' : '')) + '</div>' +
+        (isPaperExam(t) && pend && !sub.sheetReport ? ' — <span style="color:#fcd34d;">marks after the teacher checks your answer sheet</span>' : ' — Score: <b>' + sub.score + ' / ' + sub.maxScore + '</b>' + (sub.sheetReport ? ' • <b>' + esc(gradeLabel(sub.sheetReport.percent)) + '</b>' : '') + (pend ? ' <span style="color:#fcd34d;">(written part will be reviewed)</span>' : '')) + '</div>' +
       '<button type="button" onclick="viewSubmissionDetail(\'' + escA(sub.id) + '\')" class="btn ' + (paperUpload ? 'btn-purple' : 'btn-teal') + ' btn-block">' + (paperUpload ? '📤 Upload Answer Sheet / Solutions' : '📊 View Result &amp; Solutions') + '</button>' +
       // 🏆 the rank card of this exam (after the exam is over for the class)
       rankCardHtml(t.id, (t.endAtMs && Date.now() < t.endAtMs) ? 'Your rank card comes when the exam time is over (' + fmtDateTime(t.endAtMs) + ').' : (pend ? 'Your rank card comes after the answer sheets are checked.' : 'Your rank card is being prepared — look again in a little while.'));
@@ -18103,7 +18103,7 @@ function pdfSafeText(s) {
   t = t.split('').map(function(ch) { return rep[ch] !== undefined ? rep[ch] : ch; }).join('');
   return t.replace(/[^\x20-\x7E\xA0-\xFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
 }
-async function hwBuildCheckedPdf(fileData, errors, qtable) {
+async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks) {
   var L = await loadPdfLib(), doc;
   if (Array.isArray(fileData)) {                        // a copy sent as photos: one PDF page per photo
     doc = await L.PDFDocument.create();
@@ -18195,6 +18195,46 @@ async function hwBuildCheckedPdf(fileData, errors, qtable) {
     p.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: lw, color: green, opacity: 0.95 });
     p.drawLine({ start: { x: b[0], y: b[1] }, end: { x: c[0], y: c[1] }, thickness: lw, color: green, opacity: 0.95 });
   });
+  // ✍️ written exam: ✔ (marks given) or a big ✗ over the whole answer (0), and the marks in a red ring beside it
+  var badges = [];                                         // where marks are written: the notes keep off them
+  (qmarks || []).forEach(function(m) {
+    var at = m.box || m.area;
+    if (!m.page || !at || m.page > pages.length) return;
+    var p = pages[m.page - 1], mb = p.getMediaBox(), w = mb.width, h = mb.height;
+    var r = ((p.getRotation().angle % 360) + 360) % 360;
+    var VW = r % 180 ? h : w, VH = r % 180 ? w : h;
+    var map = function(dx, dy) {
+      if (r === 90) return [mb.x + dy, mb.y + dx];
+      if (r === 180) return [mb.x + w - dx, mb.y + dy];
+      if (r === 270) return [mb.x + w - dy, mb.y + h - dx];
+      return [mb.x + dx, mb.y + h - dy];
+    };
+    var line = function(x1, y1, x2, y2, col, th) { var a = map(x1, y1), b = map(x2, y2); p.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: th, color: col, opacity: 0.9 }); };
+    var red = L.rgb(0.86, 0.1, 0.1), green = L.rgb(0.02, 0.55, 0.28), lw = Math.max(2.2, VW / 160);
+    if (!m.aw && m.area) {                                   // wholly wrong: the whole answer is crossed
+      var ax1 = m.area[1] / 1000 * VW, ay1 = m.area[0] / 1000 * VH, ax2 = m.area[3] / 1000 * VW, ay2 = m.area[2] / 1000 * VH;
+      line(ax1, ay1, ax2, ay2, red, lw); line(ax2, ay1, ax1, ay2, red, lw);
+    }
+    var txt = examMarkText(m.aw) + '/' + examMarkText(m.max);
+    var fs = Math.max(13, VW / 30), tw = font.widthOfTextAtSize(txt, fs), rx = tw / 2 + fs * 0.45, ry = fs * 0.85, S = fs * 1.2, gap = VW * 0.012;
+    var x1 = at[1] / 1000 * VW, x2 = at[3] / 1000 * VW, cy = (at[0] + at[2]) / 2000 * VH;
+    var need = S + gap + rx * 2;
+    // a ring around a mistake on the same line: the marks go after it, not under it
+    (errors || []).forEach(function(e) {
+      if (e.page !== m.page || !e.box) return;
+      var ey1 = e.box[0] / 1000 * VH - ry, ey2 = e.box[2] / 1000 * VH + ry, ex2 = e.box[3] / 1000 * VW + VW * 0.02;
+      if (cy > ey1 && cy < ey2 && ex2 > x2 && ex2 + gap + need <= VW) x2 = ex2;
+    });
+    var bx = x2 + gap + need <= VW ? x2 + gap : (x1 - gap - need >= 0 ? x1 - gap - need : VW - need - 4);   // right of it, else left, else the margin
+    var by = Math.max(ry + 2, Math.min(cy, VH - ry - 2));
+    if (m.aw) { line(bx, by, bx + S * 0.35, by + S * 0.38, green, lw); line(bx + S * 0.35, by + S * 0.38, bx + S, by - S * 0.48, green, lw); }
+    else { line(bx + S * 0.1, by - S * 0.4, bx + S * 0.9, by + S * 0.4, red, lw); line(bx + S * 0.9, by - S * 0.4, bx + S * 0.1, by + S * 0.4, red, lw); }
+    var cx = bx + S + gap + rx, c0 = map(cx, by);
+    badges.push({ p: p, x1: bx, y1: by - ry, x2: cx + rx, y2: by + ry });
+    p.drawEllipse({ x: c0[0], y: c0[1], xScale: r % 180 ? ry : rx, yScale: r % 180 ? rx : ry, borderColor: red, borderWidth: lw * 0.8, color: L.rgb(1, 1, 1), opacity: 0.85, borderOpacity: 0.95 });
+    var o = map(cx - tw / 2, by + fs * 0.34);
+    p.drawText(txt, { x: o[0], y: o[1], size: fs, font: font, color: red, rotate: L.degrees(r) });
+  });
   // the written notes (pictures) beside each ring — placed so they do not cover the ring itself
   for (var ni = 0; ni < notes.length; ni++) {
     var N = notes[ni];
@@ -18207,11 +18247,14 @@ async function hwBuildCheckedPdf(fileData, errors, qtable) {
       var png = await doc.embedPng(Uint8Array.from(atob(nc.toDataURL('image/png').split(',')[1]), function(c) { return c.charCodeAt(0); }));
       var bw = nc._w, bh = nc._h, mb2 = N.p.getMediaBox();
       var gapX = N.VW * 0.012;
-      var bx, by;
-      if (N.cx + N.rx + gapX + bw <= N.VW) { bx = N.cx + N.rx + gapX; by = N.cy - bh / 2; }                 // right of the ring
-      else if (N.cx - N.rx - gapX - bw >= 0) { bx = N.cx - N.rx - gapX - bw; by = N.cy - bh / 2; }       // left of it
-      else if (N.cy + N.ry + gapX + bh <= N.VH) { bx = N.cx - bw / 2; by = N.cy + N.ry + gapX; }         // under it
-      else { bx = N.cx - bw / 2; by = N.cy - N.ry - gapX - bh; }                                          // above it
+      // right of the ring, left of it, under it, above it — the first that is on the page and hides no marks
+      var spots = [[N.cx + N.rx + gapX, N.cy - bh / 2], [N.cx - N.rx - gapX - bw, N.cy - bh / 2], [N.cx - bw / 2, N.cy + N.ry + gapX], [N.cx - bw / 2, N.cy - N.ry - gapX - bh]];
+      var fits = function(s, k) { return k < 2 ? s[0] >= 0 && s[0] + bw <= N.VW : s[1] >= 0 && s[1] + bh <= N.VH; };
+      var free = function(s) { var x = Math.max(2, Math.min(s[0], N.VW - bw - 2)), y = Math.max(2, Math.min(s[1], N.VH - bh - 2)); return !badges.some(function(b) { return b.p === N.p && x < b.x2 && x + bw > b.x1 && y < b.y2 && y + bh > b.y1; }); };
+      var order = badges.length ? [0, 2, 3, 1] : [0, 1, 2, 3];      // with marks on the page: under / above before covering the writing on the left
+      var k0 = order.filter(function(k) { return fits(spots[k], k) && free(spots[k]); })[0];
+      var spot = k0 !== undefined ? spots[k0] : (spots.filter(fits)[0] || spots[3]);
+      var bx = spot[0], by = spot[1];
       bx = Math.max(2, Math.min(bx, N.VW - bw - 2)); by = Math.max(2, Math.min(by, N.VH - bh - 2));
       N.p.drawImage(png, { x: mb2.x + bx, y: mb2.y + N.VH - by - bh, width: bw, height: bh });
     } catch (eN) {}
@@ -20191,9 +20234,16 @@ async function geminiPost(key, payload) {
 }
 
 // ---------------- RESULT SCREEN (student wording: no mention of AI) ----------------
-function gradeLabel(pct) {
-  return pct >= 90 ? 'Excellent' : (pct >= 75 ? 'Very Good' : (pct >= 60 ? 'Good' : (pct >= 40 ? 'Satisfactory' : 'Needs Improvement')));
-}
+// 90%+ Outstanding • 80%+ Excellent • 70%+ Very Good • 60%+ Good • 50%+ Average • below 50% Keep trying
+function gradeLabel(pct) { return hwGrade(Number(pct) || 0).label.replace(/^\S+\s/, ''); }
+var EXAM_GRADE_NOTE = {
+  outstanding: 'Outstanding work! Keep it up.',
+  excellent: 'Excellent work! A little more care will take you to the top.',
+  verygood: 'Very good! Correct the marked steps and you will do even better.',
+  good: 'Good effort. Practise the questions where marks were lost.',
+  average: 'Average. Study the marked mistakes and practise those questions again.',
+  weak: 'Keep trying. Read the mistakes carefully, ask your doubts and practise again.'
+};
 
 // 📵 answers after an exam: NO-SCREENSHOT rule for students
 //  • every answer card carries the student's own name + number across it (a forwarded screenshot shows who sent it)
@@ -20264,11 +20314,14 @@ function renderSubmissionResultScreen(sub) {
       '<div class="card card-amber" style="margin-bottom:14px;">' +
         '<h3 style="margin:0 0 6px 0;">🧑‍🏫 Teacher’s Review of Your Answer Sheet</h3>' +
         '<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
-          '<span class="badge badge-easy" style="font-size:0.9rem;">' + esc(rep.grade) + '</span>' +
+          '<span class="badge badge-easy" style="font-size:0.9rem;">' + esc(gradeLabel(rep.percent)) + '</span>' +
+          '<span class="badge" style="background:#7f1d1d; font-size:0.9rem;">Marks: ' + sub.score + ' / ' + sub.maxScore + '</span>' +
           (rep.rank ? '<span class="badge" style="background:#1e293b; font-size:0.9rem;">Rank ' + rep.rank + ' of ' + rep.outOf + '</span>' : '') +
           '<span class="badge" style="background:#1e293b; font-size:0.9rem;">' + rep.percent + '%</span>' +
         '</div>' +
+        '<p style="margin:0 0 8px 0; color:#fde68a; font-weight:800;">' + esc(EXAM_GRADE_NOTE[hwGrade(Number(rep.percent) || 0).key]) + '</p>' +
         (rep.summary ? '<p style="margin:0 0 10px 0; color:#e2e8f0;">💬 <b>Remark:</b> ' + esc(rep.summary) + '</p>' : '') +
+        '<button type="button" class="btn btn-green btn-sm" style="margin:0 0 10px 0;" onclick="examDownloadChecked(\'' + escA(sub.id) + '\')">📄 Checked copy (marks on the pages)</button>' +
         (isAdmin ? '<div style="margin:0 0 10px 0;"><button type="button" class="btn btn-blue btn-sm" onclick="examFeedbackPdf(\'' + escA(sub.id) + '\')">📄 Feedback PDF' + (rep.errors && rep.errors.some(function(e) { return e.page && e.box; }) ? ' (with the marked pages)' : '') + '</button></div>' : '') +
         fbDetailHtml(rep) +
         (rep.qnotes && rep.qnotes.length ? '<div style="font-weight:800; color:#fcd34d; margin-bottom:6px;">📝 Question by question</div>' + rep.qnotes.map(function(n) {
@@ -20692,6 +20745,7 @@ function renderAdminResultsContent(fromLoad) {
         '<button type="button" onclick="openExamProfile(\'' + escA(s.id) + '\')" class="btn btn-purple btn-xs">🎥 Profile</button>' +
         ((s.evaluations || []).some(function(e) { return e.format === 'Subjective'; }) ? '<button type="button" onclick="openManualMarks(\'' + escA(s.id) + '\')" class="btn btn-amber btn-xs">✍️ Give marks</button>' : '') +
         (meta ? '<button type="button" onclick="viewStudentSheet(\'' + escA(s.id) + '\')" class="btn btn-slate btn-xs">📎 Sheet</button>' : '') +
+        (meta && s.sheetReport ? '<button type="button" onclick="examDownloadChecked(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs">📄 Checked copy</button>' : '') +
         (subjective && !meta ? '<button type="button" onclick="reopenSheetUpload(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs" title="Let the student upload the answer sheet (24 hours)">⏰ Allow upload</button>' : '') +
         '<button type="button" onclick="sendResultWA(\'' + escA(s.id) + '\')" class="btn btn-green btn-xs">📲</button>' +
         '<button type="button" id="rt-' + escA(s.id) + '" onclick="allowRetake(\'' + escA(s.id) + '\')" class="btn btn-red btn-xs">🔄 Retake</button>' +
@@ -20906,23 +20960,49 @@ async function checkOneSheet(sub, test, fileData) {
   var items = subjEvals.map(function(e) { return { qNo: e.qNo, question: e.questionText, maxMarks: e.marks, referenceAnswer: e.directAnswer, referenceSolution: e.explanation }; });
   var prompt = 'You are a strict but fair mathematics examiner. The attached file is a student\'s handwritten answer sheet. The answers are numbered like the questions below (Q1, Q2 …).\n' +
     'For each question below, find the student\'s answer in the sheet, compare it with the reference, and award marks from 0 to maxMarks (partial marks for correct steps). If an answer is missing give 0.\n' +
+    EXAM_MARK_RULE + '\n' +
+    'For every answered question also give "page" (handwritten page number, first page = 1), "box": [ymin, xmin, ymax, xmax] (0–1000) around its FINAL ANSWER, and "area": [ymin, xmin, ymax, xmax] around the WHOLE answer. For every mistake add an object in "errors": {"tag":"E1","q":"Q1","severity":"wrong" or "slip","title":"short","page":1,"box":[...around the wrong lines]}.\n' +
     'Also list the main mistakes you noticed and give short, kind suggestions to improve. Write the comments in simple English, speaking to the student.\n' +
-    'Return ONLY JSON: {"questions":[{"qNo":1,"awarded":0,"comment":"..."}],"mistakes":["..."],"suggestions":["..."],"summary":"2 sentences"}\n\nQUESTIONS:\n' + JSON.stringify(items);
+    'Return ONLY JSON: {"questions":[{"qNo":1,"awarded":0,"comment":"...","page":1,"box":[0,0,0,0],"area":[0,0,0,0]}],"errors":[],"mistakes":["..."],"suggestions":["..."],"summary":"2 sentences"}\n\nQUESTIONS:\n' + JSON.stringify(items);
   var parts = [];
   if (fileData.pdf) parts.push({ inline_data: { mime_type: 'application/pdf', data: fileData.pdf.split(',')[1] } });
   else (fileData.pages || []).forEach(function(p) { parts.push({ inline_data: { mime_type: 'image/jpeg', data: p.split(',')[1] } }); });
   var txt = await callGeminiAI(prompt, 'You mark mathematics answer sheets.', null, parts);
-  return parseSheetReport(txt);
+  var raw = parseSheetReport(txt), det = fbNormDetail({ errors: raw.errors });
+  return { questions: raw.questions || [], errors: det.errors, mistakes: hwStrList(raw.mistakes), suggestions: hwStrList(raw.suggestions), summary: String(raw.summary || '') };
 }
 
+// ---- ✍️ marks written ON the student's pages ----
+// how marks are given (the same words for every checker)
+var EXAM_MARK_RULE = 'MARKING (follow strictly): marks of a question = its full marks × the part of the solution that is correct, rounded to the nearest half mark. Fully correct = full marks; about 70% correct = 70% of the marks; half correct = 50% of the marks (2-mark question → 1, 3-mark → 1.5, 5-mark → 2.5); wholly wrong, blank or a wrong method = 0. Check the WHOLE sheet, every question, one after another.';
+function examHalfMarks(x, max) { return Math.max(0, Math.min(Number(max) || 0, Math.round((Number(x) || 0) * 2) / 2)); }
+function examBox(a) {
+  if (!Array.isArray(a) || a.length !== 4) return null;
+  var b = a.map(function(n) { return Math.max(0, Math.min(1000, Number(n) || 0)); });
+  return b[2] > b[0] && b[3] > b[1] ? b : null;
+}
+// pdfPage counts the cover page of the file as 1 → the handwritten page is one less
+function examPageOf(q) {
+  var pp = Number(q.pdfPage || q.pdf_page || 0);
+  return pp > 1 ? Math.round(pp - 1) : (Number(q.page) > 0 ? Math.round(Number(q.page)) : 0);
+}
+function examPos(q) { return { page: examPageOf(q), box: examBox(q.box || q.box_2d), area: examBox(q.area) }; }
 function applySheetReport(sub, rep) {
-  var byNo = {};
+  var byNo = {}, was = {}, qm = [];
+  ((sub.sheetReport || {}).qmarks || []).forEach(function(m) { was[m.qNo] = m; });
   (rep.questions || []).forEach(function(q) { byNo[Number(q.qNo)] = q; });
   var total = 0;
   sub.evaluations.forEach(function(ev) {
     if (ev.format === 'Subjective') {
       var r = byNo[ev.qNo] || {};
-      var aw = Math.min(Number(ev.marks), Math.max(0, Number(r.awarded || 0)));
+      var aw = examHalfMarks(r.awarded, ev.marks);
+      var pos = examPos(r);
+      if (!pos.page && was[ev.qNo]) pos = was[ev.qNo];      // marks changed by hand: they stay at the same place
+      var m = { qNo: ev.qNo, aw: aw, max: Number(ev.marks) };
+      if (pos.page) m.page = pos.page;
+      if (pos.box) m.box = pos.box;
+      if (pos.area) m.area = pos.area;
+      qm.push(m);
       ev.awarded = aw; ev.isCorrect = aw >= ev.marks * 0.5; ev.pending = false;
       ev.studentAnswer = 'Written on your answer sheet';
       if (ev.baseExplanation === undefined) ev.baseExplanation = ev.explanation || '';
@@ -20941,6 +21021,7 @@ function applySheetReport(sub, rep) {
     });
   }
   if (rep.resubmit) sub.sheetReport.resubmit = true;
+  sub.sheetReport.qmarks = qm;
 }
 
 // ---- checking with Claude / Gemini by hand: ZIP of the sheets + ready prompt → paste the JSON reply ----
@@ -21043,6 +21124,8 @@ function examCopyPrompt(testId) {
     'FOR EACH STUDENT:\n' +
     '1. Open the PDF whose file name has their studentId and read EVERY page carefully.\n' +
     '2. For every question find the student\'s answer, compare it with the model answer / solution and give marks from 0 to the full marks of that question. Give partial marks for correct steps; 0 if missing, blank or a wrong method.\n' +
+    '   ' + EXAM_MARK_RULE + '\n' +
+    '   The marks are written ON the page: for every answered question give "pdfPage" (page number in the PDF file, the cover page is page 1), "box": [ymin, xmin, ymax, xmax] (0–1000) around its FINAL ANSWER and "area": [ymin, xmin, ymax, xmax] around the WHOLE answer. Every mistake also gets an "errors" entry with "pdfPage" and "box" around the wrong lines (it is circled).\n' +
     '3. If a question is not fully correct, write "mistake": EXACTLY where (which line / step) and what is wrong, quoting what the student wrote, plus what part was left out; and "hint": a worked solution about 90% complete (see HOW TO WRITE A HINT below) — NOT the final answer. Give every question a "verdict" ("correct" | "slip" | "wrong" | "skipped") and a short "note".\n' +
     '4. Write a short "remark" (2 sentences, encouraging, speaking to the student).\n' +
     '5. "resubmit": true if the student should correct the mistakes and upload again (any question below half marks, or missing work); otherwise false.\n' +
@@ -21050,7 +21133,7 @@ function examCopyPrompt(testId) {
     '7. Also give the detailed report:\n' + fbDetailPromptRules() + '\n' +
     HINT80_RULE + '\n' +
     'Reply with ONLY a JSON array (no other text, no markdown), one object per student:\n' +
-    '[{"studentId":"9876543210","questions":[{"qNo":1,"awarded":3,"verdict":"slip","note":"answer right, sign slip in step 2 — see E1","mistake":"sign error in step 2","hint":"Step 1: check the derivative of \\\\(\\\\cos x\\\\). Step 2: …"}],"remark":"...",' +
+    '[{"studentId":"9876543210","questions":[{"qNo":1,"awarded":3,"pdfPage":2,"box":[400,100,450,600],"area":[120,60,460,940],"verdict":"slip","note":"answer right, sign slip in step 2 — see E1","mistake":"sign error in step 2","hint":"Step 1: check the derivative of \\\\(\\\\cos x\\\\). Step 2: …"}],"remark":"...",' +
     '"overall":"2–3 sentences on the whole sheet","errors":[{"tag":"E1","q":"Q1","severity":"slip","title":"sign slip in step 2","written":"what the student wrote","correct":"the correct working","feedback":"why and how to avoid it","page":2,"box":[120,60,380,940]}],' +
     '"strengths":["..."],"advice":["..."],"mistakes":["Q2: ..."],"hints":["Q2: ..."],"resubmit":true}]\n' +
     'Write maths in LaTeX like \\\\(x^2\\\\) (double every backslash inside JSON). Return valid JSON only.';
@@ -21085,11 +21168,13 @@ function examCheckJson(testId) {
     (s.evaluations || []).forEach(function(e) { if (e.format === 'Subjective') maxBy[e.qNo] = Number(e.marks); });
     var qs = (Array.isArray(it.questions) ? it.questions : []).map(function(q) {
       var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, ''));
-      return { qNo: no, awarded: Math.max(0, Math.min(maxBy[no] || 0, Number(q.awarded || q.marks || 0) || 0)), mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
+      var pos = examPos(q);
+      return { qNo: no, awarded: examHalfMarks(q.awarded || q.marks, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
     }).filter(function(q) { return maxBy[q.qNo] !== undefined; });
     var total = qs.reduce(function(a, q) { return a + q.awarded; }, 0);
     // the detailed report (overall, question table, E1 E2 … boxes, general feedback)
     var det = fbNormDetail(it);
+    det.errors.forEach(function(e) { if (e.pdfPage > 1) e.page = e.pdfPage - 1; });
     if (!det.qtable.length) det.qtable = qs.map(function(q) { return { q: 'Q' + q.qNo, verdict: fbVerdictOf(q.verdict, q.awarded, maxBy[q.qNo]), note: q.note || (q.awarded + ' / ' + maxBy[q.qNo]) }; });
     examPreview.push({ subId: s.id, name: s.studentName, max: s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit }) });
   });
@@ -21110,6 +21195,7 @@ function examSavePreview(testId) {
   });
   DB.set(K.S, subs);
   rankSubmissions(testId);
+  examQueueCopies(examPreview.map(function(x) { return x.subId; }));
   var n = examPreview.length;
   examPreview = [];
   closeModal();
@@ -21156,6 +21242,120 @@ async function examFeedbackPdf(subId) {
   fbFillPrintWindow(w, (s.testTitle || 'Exam') + ' — ' + (s.studentName || '') + ' feedback', pages);
 }
 
+// ---- 📄 the checked copy of a written exam: front page (name, ID, total, grade, feedback) + the marked pages ----
+function examMarkText(n) { n = Number(n) || 0; var w = Math.floor(n); return n - w >= 0.5 ? (w ? w : '') + '½' : String(w); }
+function examCoverCanvas(s, u, t, rep) {
+  var W = 1240, H = 1754, c = document.createElement('canvas'); c.width = W; c.height = H;
+  var g = c.getContext('2d'), FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", sans-serif';
+  var font = function(size, bold) { g.font = (bold ? 'bold ' : '') + size + 'px ' + FONT; };
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#f59e0b'; g.fillRect(0, 0, W, 16);
+  g.fillStyle = '#111827'; font(44, true); g.fillText('A Complete Solution of Mathematics', 70, 100);
+  g.fillStyle = '#9a3412'; font(30, true); g.fillText('Checked answer sheet', 70, 150);
+  var y = 215;
+  [['Student', u.fullName || s.studentName || s.studentId], ['ACSM ID', u.regNo || '—'], ['Phone', s.studentId], ['Class', u.studentClass || u.batch || t.targetBatch || ''], ['Exam', s.testTitle || t.title || ''], ['Submitted', s.submittedAt || '']].forEach(function(r) {
+    g.strokeStyle = '#e5e7eb'; g.lineWidth = 2; g.strokeRect(70, y - 38, W - 140, 52);
+    g.fillStyle = '#6b7280'; font(27); g.fillText(r[0], 90, y - 2);
+    g.fillStyle = '#111827'; font(27, true); g.fillText(String(r[1] || '').slice(0, 62), 330, y - 2);
+    y += 54;
+  });
+  // the total and the grade, big
+  var pct = s.maxScore > 0 ? Math.round(s.score / s.maxScore * 100) : 0, gr = hwGrade(pct);
+  y += 6;
+  g.strokeStyle = '#dc2626'; g.lineWidth = 6; g.strokeRect(70, y, W - 140, 170);
+  g.fillStyle = '#6b7280'; font(28, true); g.fillText('TOTAL MARKS', 100, y + 45);
+  g.fillStyle = '#dc2626'; font(84, true); g.fillText(examMarkText(s.score) + ' / ' + examMarkText(s.maxScore), 100, y + 138);
+  g.fillStyle = gr.color; font(58, true); g.textAlign = 'right'; g.fillText(gr.label, W - 100, y + 105); g.textAlign = 'left';
+  y += 225;
+  // marks of every question
+  var qm = rep.qmarks && rep.qmarks.length ? rep.qmarks : (s.evaluations || []).map(function(e) { return { qNo: e.qNo, aw: e.awarded, max: e.marks }; });
+  g.fillStyle = '#1e3a8a'; font(32, true); g.fillText('Marks question by question', 70, y); y += 18;
+  var cols = 6, cw = (W - 140) / cols, rows = Math.ceil(qm.length / cols), ch = Math.min(86, Math.max(52, 430 / Math.max(1, rows)));
+  qm.forEach(function(m, i) {
+    var x = 70 + (i % cols) * cw, yy = y + Math.floor(i / cols) * ch, full = Number(m.aw) >= Number(m.max);
+    g.strokeStyle = '#cbd5e1'; g.lineWidth = 2; g.strokeRect(x, yy, cw, ch);
+    g.fillStyle = '#6b7280'; font(22); g.fillText('Q' + m.qNo, x + 12, yy + ch / 2 + 8);
+    g.fillStyle = full ? '#15803d' : (Number(m.aw) > 0 ? '#b45309' : '#b91c1c'); font(28, true); g.textAlign = 'right';
+    g.fillText(examMarkText(m.aw) + ' / ' + examMarkText(m.max), x + cw - 12, yy + ch / 2 + 10); g.textAlign = 'left';
+  });
+  y += rows * ch + 60;
+  // the feedback portion
+  g.fillStyle = '#1e3a8a'; font(32, true); g.fillText('Feedback', 70, y); y += 12;
+  var para = function(text, color, bold) {
+    font(27, bold); g.fillStyle = color;
+    var line = '';
+    texToReadable(text).split(/\s+/).forEach(function(wd) {
+      var tst = line ? line + ' ' + wd : wd;
+      if (g.measureText(tst).width > W - 160 && line) { if (y < H - 70) { y += 38; g.fillText(line, 80, y); } line = wd; } else line = tst;
+    });
+    if (line && y < H - 70) { y += 38; g.fillText(line, 80, y); }
+  };
+  para(EXAM_GRADE_NOTE[gr.key], gr.color, true);
+  if (rep.summary) para('Remark: ' + rep.summary, '#111827');
+  if (rep.overall) para(rep.overall, '#374151');
+  return c;
+}
+// the whole checked copy as PDF bytes (the teacher's device, or the student's when the sheet can be read)
+async function examCheckedBytes(s) {
+  var rep = s.sheetReport;
+  var f = await FBAPI.sheetFile(s.testId + '_' + s.studentId);
+  var data = f && f.pdf ? f.pdf : (f && f.pages && f.pages.length ? f.pages : null);
+  if (!data) throw new Error('no-sheet');
+  var u = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || (currentUser && currentUser.id === s.studentId ? currentUser : {});
+  var t = DB.get(K.T).find(function(x) { return x.id === s.testId; }) || {};
+  var marked = await hwBuildCheckedPdf(data, rep.errors, [], rep.qmarks);
+  var L = await loadPdfLib(), out = await L.PDFDocument.create();
+  var jp = examCoverCanvas(s, u, t, rep).toDataURL('image/jpeg', 0.88);
+  var img = await out.embedJpg(Uint8Array.from(atob(jp.split(',')[1]), function(ch) { return ch.charCodeAt(0); }));
+  out.addPage([595, 842]).drawImage(img, { x: 0, y: 0, width: 595, height: 842 });
+  var src = await L.PDFDocument.load(marked, { ignoreEncryption: true });
+  (await out.copyPages(src, src.getPageIndices())).forEach(function(pg) { out.addPage(pg); });
+  return await out.save({ useObjectStreams: true });
+}
+// after a check: the copy is made and kept in the Drive, so the student gets it at once
+var examCopyQueue = Promise.resolve();
+function examQueueCopies(ids) {
+  if (!galleryDrive()) return;
+  examCopyQueue = examCopyQueue.then(async function() {
+    var failed = 0;
+    for (var i = 0; i < ids.length; i++) {
+      try {
+        var s = DB.get(K.S).find(function(x) { return x.id === ids[i]; });
+        if (!s || !s.sheetReport) continue;
+        var stamp = s.sheetReport.checkedAt, drive = galleryDrive();
+        var bytes = await examCheckedBytes(s);
+        var j = await driveUpload(drive, 'public', ['Checked', 'Exams', s.testTitle || s.testId], s.studentId + ' ' + s.testId + ' checked', fbBytesToDataUrl(bytes));
+        if (!j || !j.id) { failed++; continue; }
+        var subs = DB.get(K.S), live = subs.find(function(x) { return x.id === ids[i]; });
+        if (live && live.sheetReport && live.sheetReport.checkedAt === stamp) { live.sheetReport.chkId = j.id; live.sheetReport.chkDrive = drive.id; DB.set(K.S, subs); }
+      } catch (e) { failed++; }
+    }
+    if (failed) showToast('📄 ' + failed + ' checked cop' + (failed > 1 ? 'ies were' : 'y was') + ' not saved — use “📄 Checked copy” to make it.', 'error');
+  });
+}
+var examCopyBusy = false;
+async function examDownloadChecked(subId) {
+  var s = DB.get(K.S).find(function(x) { return x.id === subId; });
+  var rep = s && s.sheetReport;
+  if (!rep) { showToast('This sheet is not checked yet.', 'error'); return; }
+  if (examCopyBusy) { showToast('⏳ Please wait — the copy is being made.', 'error'); return; }
+  examCopyBusy = true;
+  showToast('⏳ Preparing the checked copy…', 'success');
+  try {
+    var bytes = null;
+    if (rep.chkId) { try { var d = await chkCopyData(rep); bytes = Uint8Array.from(atob(d.split(',')[1]), function(c) { return c.charCodeAt(0); }); } catch (e) {} }
+    if (!bytes) {
+      // a corrected sheet uploaded after the check has other pages: the old marks do not belong on it
+      var meta = null; try { meta = await FBAPI.sheetGet(s.testId + '_' + s.studentId); } catch (e) {}
+      if (meta && Number(meta.uploadedAt || 0) > Number(rep.checkedAt || 0)) { showToast('A corrected sheet has come in — it has to be checked first.', 'error'); examCopyBusy = false; return; }
+      bytes = await examCheckedBytes(s);
+    }
+    saveBlobAs(new Blob([bytes], { type: 'application/pdf' }), (asciiOnly((s.studentName || s.studentId) + ' - ' + (s.testTitle || 'exam')).replace(/[\\\/:*?"<>|]+/g, ' ').trim()) + ' - checked.pdf');
+    showToast('✅ Checked copy downloaded.', 'success');
+  } catch (e) { showToast('Could not make the checked copy — check the internet and try again, or ask your teacher.', 'error'); }
+  examCopyBusy = false;
+}
+
 // ---- the teacher marks a written answer sheet by hand ----
 function openManualMarks(subId) {
   var s = DB.get(K.S).find(function(x) { return x.id === subId; });
@@ -21195,6 +21395,7 @@ function saveManualMarks(subId) {
   applySheetReport(s, { questions: qs, mistakes: [], suggestions: [], summary: document.getElementById('mm-summary').value.trim() });
   DB.set(K.S, subs);
   rankSubmissions(s.testId);
+  examQueueCopies([s.id]);
   closeModal();
   renderAdminResultsContent();
   showToast('Marks saved: ' + s.score + ' / ' + s.maxScore, 'success');
@@ -21233,7 +21434,7 @@ async function runSheetCheckAll(testId, recheck) {
       var rep = await checkOneSheet(targets[i], test, file);
       var subs = DB.get(K.S);
       var live = subs.find(function(x) { return x.id === targets[i].id; });
-      if (live) { applySheetReport(live, rep); DB.set(K.S, subs); ok++; }
+      if (live) { applySheetReport(live, rep); DB.set(K.S, subs); ok++; examQueueCopies([live.id]); }
     } catch (e) { fail++; }
   }
   rankSubmissions(testId);

@@ -1904,6 +1904,7 @@ function hwFbMetaApply(d) {
 function hwFbMetaEntry(f) { return f && f.status ? [f.status === 'missing' ? 2 : 1, Number(f.checkedAt || 0), f.resubmit ? 1 : 0, f.wrongPdf ? 1 : 0, Number(f.subAt || 0)] : null; }
 // a feedback saved as a NEW check (checkedAt = just now): it remembers which upload of the copy it checked
 function hwFbStampSub(fb) {
+  try { hwFbStampCopies(fb); } catch (e) {}
   if (!fb || !fb.taskId || !fb.studentId || !hwSubsLive) return;
   if (!(Date.now() - Number(fb.checkedAt || 0) < 30 * 60000)) return;          // an old check saved again: keep what it had
   var s = hwSubsLive.find(function(x) { return x.taskId === fb.taskId && x.studentId === fb.studentId; });
@@ -2443,7 +2444,7 @@ async function pushRegister(force) {
 }
 // 👩‍🏫 the teacher's portal sends (at = a later time: the script sends it then by itself)
 async function pushSend(ids, title, body, tab, tag, at) {
-  if (cloud.role !== 'admin' || !pushReady() || !driveKey() || !ids || !ids.length) return null;
+  if (cloud.role !== 'admin' || !pushReady() || !driveKey() || !ids || (!ids.length && !at)) return null;
   try {
     return await driveCall({ url: pushCfg().url }, { action: at ? 'schedule' : 'notify', key: driveKey(), ids: ids, title: title, body: String(body || '').slice(0, 240), tab: tab || '', tag: tag || 'acsm', at: at || 0, id: tag || '' });
   } catch (e) { return null; }
@@ -3950,7 +3951,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261212235417';
+var APP_BUILD = '20261213094847';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -16157,7 +16158,27 @@ function hwOverdue(t) { return !!t.dueAtMs && Date.now() > t.dueAtMs; }
 // lateOk: after closing, a late upload is still taken (marked "late"). Older tasks (no setting) keep taking late work.
 function hwNotOpenYet(t) { return !!t.openAtMs && Date.now() < t.openAtMs; }
 function hwLateOk(t) { return t.lateOk !== false; }
-function hwCanUpload(t) { return hwGateTaskIds().indexOf(t.id) !== -1 || (!hwNotOpenYet(t) && (!hwOverdue(t) || hwLateOk(t))); }
+// ⛔ THE LAST DAY: submission closes by itself HW_CLOSE_DAYS after the closing time (late work), or after the day the
+// teacher checked it and asked for it again. After that there is NO upload, change or delete for the student.
+// The teacher opens it again by moving the closing time, or by saving the feedback once more.
+var HW_CLOSE_DAYS = 4;
+function hwAskedAgain(f) { return !!f && (hwRedoAsked(f) || (f.status === 'missing' && !!f.reupload)); }
+function hwCloseAt(t, f, gated) {
+  var D = HW_CLOSE_DAYS * 86400000, due = Number(t.dueAtMs || 0);
+  if (hwAskedAgain(f)) return Math.max(Number(f.checkedAt || 0) + D, due);
+  if (due) return (gated || hwLateOk(t)) ? due + D : due;
+  return f && f.status === 'missing' ? Number(f.checkedAt || 0) + D : 0;
+}
+function hwClosed(t, f, gated) { var c = hwCloseAt(t, f, gated); return !!c && Date.now() > c; }
+function hwMyFb(t) { return hwMineCache && hwMineCache.fb ? hwMineCache.fb[t.id] : null; }
+function hwCanUpload(t) {
+  var f = hwMyFb(t), gated = hwGateTaskIds().indexOf(t.id) !== -1;
+  if (hwClosed(t, f, gated)) return false;
+  return gated || hwAskedAgain(f) || (!hwNotOpenYet(t) && (!hwOverdue(t) || hwLateOk(t)));
+}
+function hwClosedHtml(at) {
+  return '<div style="margin-top:8px; background:rgba(220,38,38,0.14); border:1px solid #dc2626; border-radius:10px; padding:10px 12px; color:#fca5a5;">⛔ <b>Submission closed</b> on ' + fmtDateTime(at) + '. This assessment cannot be submitted any more. Please talk to your teacher.<div style="margin-top:3px;">জমা দেওয়ার সময় শেষ। এই অ্যাসেসমেন্ট আর জমা দেওয়া যাবে না।</div></div>';
+}
 function hwWindowText(t) {
   if (t.openAtMs && t.dueAtMs) return 'Submit from ' + fmtDateTime(t.openAtMs) + ' to ' + fmtDateTime(t.dueAtMs);
   if (t.openAtMs) return 'Submit from ' + fmtDateTime(t.openAtMs);
@@ -16190,6 +16211,44 @@ function hwCoverage(fb, t) {
     return Math.round(d / rows.length * 100);
   }
   return hwPct(fb, t);
+}
+// 🔁 is the student still asked to complete this work? Never once the coverage (90%, the teacher's %) is reached.
+function hwRedoAsked(f) {
+  if (!f || f.status !== 'checked' || !f.resubmit) return false;
+  var c = missCfg();
+  return !!f.wrongPdf || !(c.doneAt > 0 && typeof f.cover === 'number' && f.cover >= c.doneAt);
+}
+// ---- 📤 1st / 2nd / 3rd copy: what each checked copy had done (kept in the feedback as f.copies) ----
+function hwOrd(n) { return n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'); }
+function hwCopyEntry(f, n, at) {
+  var rows = Array.isArray(f.qtable) ? f.qtable : [], left = [];
+  rows.forEach(function(r) { var v = fbVerdictOf(r.verdict); if (v !== 'ok' && v !== 'slip') left.push(String(r.q)); });
+  return { n: n, at: Number(at || 0), checkedAt: Number(f.checkedAt || 0), done: rows.length - left.length, total: rows.length, left: left.slice(0, 60) };
+}
+function hwFbStampCopies(fb) {
+  if (!fb || fb.status !== 'checked' || !(Date.now() - Number(fb.checkedAt || 0) < 30 * 60000)) return;
+  var old = hwDetail && hwDetail.task && hwDetail.task.id === fb.taskId ? (hwDetail.fb || {})[fb.studentId] : null;
+  var s = (hwSubsLive || []).find(function(x) { return x.taskId === fb.taskId && x.studentId === fb.studentId; }) || (old && (hwDetail.subs || {})[fb.studentId]);
+  var list = ((old && old.copies) || fb.copies || []).slice();
+  if (fb.wrongPdf) { fb.copies = list; return; }
+  // an earlier check saved before this history existed: it becomes the first line
+  if (!list.length && old && old !== fb && old.status === 'checked' && !old.wrongPdf && s && Number(s.uploadedAt || 0) > Number(old.subAt || old.checkedAt || 0)) list.push(hwCopyEntry(old, Number(old.redoRound || 0) + 1, old.subAt));
+  var n = Math.max(Number((s && s.copyNo) || 0), Number(fb.redoRound || 0) + 1);
+  list = list.filter(function(c) { return c.n !== n; });
+  list.push(hwCopyEntry(fb, n, (s && s.uploadedAt) || fb.subAt));
+  fb.copies = list.sort(function(a, b) { return a.n - b.n; }).slice(-6);
+}
+function hwAllCovered(f) {
+  var c = f && f.copies && f.copies[f.copies.length - 1];
+  return !!(c && c.total > 0 && c.done === c.total);
+}
+function hwCopiesHtml(f) {
+  if (!f || !f.copies || !f.copies.length || f.wrongPdf) return '';
+  var last = f.copies[f.copies.length - 1];
+  return '<div style="margin:6px 0; padding:8px 10px; border-radius:8px; border:1px solid #6366f1; font-size:0.86rem;">' +
+    f.copies.map(function(c) { return '📤 <b>' + hwOrd(c.n) + ' copy</b>' + (c.at ? ' (' + fmtDateTime(c.at) + ')' : '') + ': ' + (c.total ? c.done + ' of ' + c.total + ' questions done' : 'checked'); }).join('<br>') +
+    (!last.total ? '' : hwAllCovered(f) ? '<div style="font-weight:900; color:#16a34a; margin-top:4px;">✅ All ' + last.total + ' questions covered.</div>'
+      : '<div style="margin-top:4px;">📌 Still to do: <b>' + esc((last.left || []).join(', ')) + '</b></div>') + '</div>';
 }
 // the warning that goes with a "not submitted" remark (only while the lock is ON)
 function missLockWarnText() {
@@ -16443,11 +16502,11 @@ function missStreaks(u, data) {
   (data.tasks || []).forEach(function(t) {
     if (!hwIsForStudent(t, u)) return;
     var key = t.id + '_' + u.id, s = data.subs[key], f = data.fb[key];
-    var redoPending = f && f.status === 'checked' && f.resubmit && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
+    var redoPending = hwRedoAsked(f) && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
     var at = 0, miss = false;
-    if (redoPending) { at = Number(f.checkedAt || 0) + c.redoDays * 86400000; if (now <= at) return; miss = true; }   // the redo was not done in time
+    if (redoPending) { at = hwCloseAt(t, f); if (now <= at) return; miss = true; }   // the redo was not done in time
     // 🗑️ the teacher removed a wrong PDF: a few days to upload the right one before it counts as not submitted
-    else if (f && f.status === 'missing' && f.reupload && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) { at = Number(f.checkedAt || 0) + c.redoDays * 86400000; if (now <= at) return; miss = true; }
+    else if (f && f.status === 'missing' && f.reupload && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) { at = hwCloseAt(t, f); if (now <= at) return; miss = true; }
     else if (f && f.status === 'missing' && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) { at = Number(t.dueAtMs || f.checkedAt || 0); miss = true; }
     else if (s) { at = Number(t.dueAtMs || s.uploadedAt || 0); }
     else if (t.dueAtMs && now > t.dueAtMs) { at = Number(t.dueAtMs); miss = true; }
@@ -16472,7 +16531,7 @@ function missStreaks(u, data) {
 // a task is "cleared" when the work is uploaded (and a redo the teacher asked for is uploaded too)
 function hwCleared(s, f) {
   if (!s) return false;
-  return !(f && f.status === 'checked' && f.resubmit && !(Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)));
+  return !(hwRedoAsked(f) && !(Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)));
 }
 
 // ================= 💳 FEE LOCK: fees due for N months in a row → only the Fees page opens =================
@@ -16534,26 +16593,49 @@ var ASMT_HOURS = [9, 21];
 function asmtPending(u) {            // the open assessments this student has not submitted yet
   if (!u || !hwCache || !hwMineCache) return [];
   return hwCache.filter(function(t) {
-    return hwIsForStudent(t, u) && !hwNotOpenYet(t) && !hwOverdue(t) && !hwMineCache.subs[t.id];
+    var f = hwMineCache.fb[t.id];
+    return hwIsForStudent(t, u) && !hwNotOpenYet(t) && !hwClosed(t, f) && !hwMineCache.subs[t.id] && !(f && f.status === 'checked');
   });
 }
+function asmtRedoList(u) {      // checked, but not complete yet: the student must send the rest
+  if (!u || !hwCache || !hwMineCache) return [];
+  return hwCache.filter(function(t) {
+    var f = hwMineCache.fb[t.id], s = hwMineCache.subs[t.id];
+    return hwIsForStudent(t, u) && hwRedoAsked(f) && !hwClosed(t, f) && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
+  });
+}
+function asmtRedoHtml() {
+  var list = asmtRedoList(currentUser);
+  if (!list.length) return '';
+  var lock = ' Otherwise your portal will be closed.';
+  try {
+    var key = 'acsm_asmtRedo_' + currentUser.id, last = Number(localStorage.getItem(key) || 0);
+    if (Date.now() - last >= 12 * 3600000) { localStorage.setItem(key, String(Date.now())); setTimeout(function() { showToast('✏️ Complete your assessment “' + list[0].title + '” — send the remaining questions.' + lock, 'error'); }, 2200); }
+  } catch (e) {}
+  return '<div class="card" style="border:2px solid #dc2626; background:rgba(220,38,38,0.12); color:#fecaca; margin-bottom:12px;">' +
+    '<div style="font-size:1.02rem; font-weight:900;">✏️ Complete your assessment' + (list.length > 1 ? ' (' + list.length + ')' : '') + '</div>' +
+    '<div style="margin-top:6px; font-size:0.9rem;">' + list.slice(0, 4).map(function(t) { return '• <b>' + esc(t.title) + '</b> — send the remaining questions by <b>' + esc(fmtDateTime(hwCloseAt(t, hwMineCache.fb[t.id]))) + '</b>'; }).join('<br>') + '</div>' +
+    '<div style="margin-top:6px; font-size:0.86rem;">After that date the submission closes and your portal will be closed.<br>সময়ের মধ্যে অ্যাসেসমেন্ট জমা দাও, নাহলে পোর্টাল বন্ধ হয়ে যাবে।</div>' +
+    '<button type="button" class="btn btn-amber btn-sm" style="margin-top:8px;" onclick="setStudentTab(\'hw\')">📝 Go to Assessments</button></div>';
+}
 function asmtRemindText(names, due) {
-  return 'Please submit your assessment' + (names ? ' “' + names + '”' : '') + (due ? ' before ' + fmtDateTime(due) : '') + ' — otherwise your portal may be locked.';
+  return 'Please submit your assessment' + (names ? ' “' + names + '”' : '') + (due ? ' before ' + fmtDateTime(due) : '') + ' — otherwise your portal will be closed.';
 }
 function asmtRemindHtml() {
   if (cloud.role !== 'student' || !currentUser || examState) return '';
-  var list = asmtPending(currentUser);
-  if (!list.length) return '';
-  var first = list.slice().sort(function(a, b) { return Number(a.dueAtMs || 9e15) - Number(b.dueAtMs || 9e15); })[0];
+  var list = asmtPending(currentUser), redo = asmtRedoHtml();
+  if (!list.length) return redo;
+  var lastDay = function(t) { return hwCloseAt(t, hwMineCache.fb[t.id]); };
+  var first = list.slice().sort(function(a, b) { return (lastDay(a) || 9e15) - (lastDay(b) || 9e15); })[0];
   // every 12 hours: a message too (the card stays on the page)
   try {
     var key = 'acsm_asmtR_' + currentUser.id, last = Number(localStorage.getItem(key) || 0);
-    if (Date.now() - last >= 12 * 3600000) { localStorage.setItem(key, String(Date.now())); setTimeout(function() { showToast('📝 Reminder: ' + asmtRemindText(first.title, first.dueAtMs), 'error'); }, 1500); }
+    if (Date.now() - last >= 12 * 3600000) { localStorage.setItem(key, String(Date.now())); setTimeout(function() { showToast('📝 Reminder: ' + asmtRemindText(first.title, lastDay(first)), 'error'); }, 1500); }
   } catch (e) {}
-  return '<div class="card" style="border:2px solid #f59e0b; background:rgba(245,158,11,0.14); color:#fde68a; margin-bottom:12px;">' +
+  return redo + '<div class="card" style="border:2px solid #f59e0b; background:rgba(245,158,11,0.14); color:#fde68a; margin-bottom:12px;">' +
     '<div style="font-size:1.02rem; font-weight:900;">📝 Submit your assessment' + (list.length > 1 ? ' (' + list.length + ' pending)' : '') + '</div>' +
-    '<div style="margin-top:6px; font-size:0.9rem;">' + list.slice(0, 3).map(function(t) { return '• <b>' + esc(t.title) + '</b>' + (t.dueAtMs ? ' — closes ' + esc(fmtDateTime(t.dueAtMs)) : ''); }).join('<br>') + '</div>' +
-    '<div style="margin-top:6px; font-size:0.86rem;">If you do not submit it, your portal may be locked.</div>' +
+    '<div style="margin-top:6px; font-size:0.9rem;">' + list.slice(0, 3).map(function(t) { return '• <b>' + esc(t.title) + '</b>' + (lastDay(t) ? ' — last day <b>' + esc(fmtDateTime(lastDay(t))) + '</b>' : ''); }).join('<br>') + '</div>' +
+    '<div style="margin-top:6px; font-size:0.86rem;">Submit your assessment, otherwise your portal will be closed.<br>অ্যাসেসমেন্ট জমা দাও, নাহলে পোর্টাল বন্ধ হয়ে যাবে।</div>' +
     '<button type="button" class="btn btn-amber btn-sm" style="margin-top:8px;" onclick="setStudentTab(\'hw\')">📝 Go to Assessments</button></div>';
 }
 // the teacher's portal schedules the phone message for each 09:00 / 21:00 slot between "opens" and "closes"
@@ -16566,18 +16648,40 @@ async function asmtRemindRun() {
     var users = DB.get(K.U).filter(isActiveStu), now = Date.now(), newSent = {}, sent = cloud.feeSent || {};
     for (var ti = 0; ti < hwCache.length; ti++) {
       var t = hwCache[ti];
-      if (!t.dueAtMs || t.dueAtMs <= now) continue;
+      var close = hwCloseAt(t, null);                        // messages go on until the submission closes
+      if (!close || close <= now) continue;
       var from = Math.max(now, Number(t.openAtMs || 0)), done = {};
       hwSubsLive.forEach(function(s) { if (s.taskId === t.id) done[s.studentId] = 1; });
       var ids = users.filter(function(u) { return hwIsForStudent(t, u) && !done[u.id]; }).map(function(u) { return u.id; });
-      if (!ids.length) continue;
-      for (var d = 0; d < 3; d++) for (var h = 0; h < ASMT_HOURS.length; h++) {
+      for (var d = 0; d < 5; d++) for (var h = 0; h < ASMT_HOURS.length; h++) {
         var base = new Date(); var at = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, ASMT_HOURS[h], 0, 0).getTime();
-        if (at < from || at >= t.dueAtMs) continue;
+        if (at < from || at >= close) continue;
         var later = at > now + 90000, key = 'a_' + t.id + '_' + at;
+        if (!ids.length && !(later && sent[key])) continue;     // all submitted: only an earlier schedule is emptied
         if (!later) { if (sent[key] || now - at > 3 * 3600000) continue; }   // the time has passed: sent already / too late
-        var r = await pushSend(ids, '📝 Submit your assessment', asmtRemindText(t.title, t.dueAtMs), 'hw', ('asmtR_' + t.id + '_' + at).replace(/[^A-Za-z0-9_]/g, ''), later ? at : now + 70000);
+        var r = await pushSend(ids, '📝 Submit your assessment', asmtRemindText(t.title, close), 'hw', ('asmtR_' + t.id + '_' + at).replace(/[^A-Za-z0-9_]/g, ''), later ? at : now + 70000);
         if (r && !sent[key]) newSent[key] = now;
+      }
+    }
+    // ✏️ checked but not complete (below the teacher's %): every day until the rest is sent or the submission closes
+    if (hwFbLive) {
+      var want = {};                                         // student → the latest closing time of what is pending
+      hwFbLive.forEach(function(f) {
+        if (f.status !== 'checked' || !f.resubmit) return;
+        var t = hwCache.find(function(x) { return x.id === f.taskId; }), u = users.find(function(x) { return x.id === f.studentId; });
+        if (!t || !u || !hwIsForStudent(t, u)) return;
+        if (hwSubsLive.some(function(s) { return s.taskId === f.taskId && s.studentId === f.studentId && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0); })) return;
+        var shutAt = hwCloseAt(t, f);
+        if (shutAt > now) want[u.id] = Math.max(want[u.id] || 0, shutAt);
+      });
+      for (var rd = 0; rd < 5; rd++) for (var rh = 0; rh < ASMT_HOURS.length; rh++) {
+        var b = new Date(), rat = new Date(b.getFullYear(), b.getMonth(), b.getDate() + rd, ASMT_HOURS[rh], 0, 0).getTime();
+        var rlater = rat > now + 90000, rkey = 'redo_' + rat;
+        var rids = Object.keys(want).filter(function(id) { return want[id] > rat; });
+        if (!rids.length && !(rlater && sent[rkey])) continue;
+        if (!rlater && (sent[rkey] || now - rat > 3 * 3600000)) continue;
+        var rr = await pushSend(rids, '✏️ Complete your assessment', 'Submit the remaining questions within ' + HW_CLOSE_DAYS + ' days of the check — after that it closes and your portal will be closed.', 'hw', ('asmtRedo_' + rat), rlater ? rat : now + 70000);
+        if (rr && !sent[rkey]) newSent[rkey] = now;
       }
     }
     if (Object.keys(newSent).length) {
@@ -16690,6 +16794,16 @@ function stuGate() {
   }
   var ids = hwGateTaskIds();
   var byTeacher = missCfg().hwOpen === 'teacher';
+  // of these, the ones that can still be uploaded
+  var openIds = ids.filter(function(id) { var t = hwCache.find(function(x) { return x.id === id; }); return t && !hwClosed(t, hwMineCache.fb[id], true); });
+  if (ids.length && !openIds.length) {
+    return { tab: 'hw', ids: [], msg: '🔒 Your portal is closed — please talk to your teacher.',
+      html: '<div class="card" style="border:3px solid #dc2626; background:rgba(220,38,38,0.16); color:#fecaca;">' +
+        '<div style="font-size:1.3rem; font-weight:900; color:#fff;">🔒 YOUR PORTAL IS CLOSED</div>' +
+        '<div style="margin-top:6px; font-size:0.95rem;">You did not submit your assessment in time, and the submission is now closed. Only your teacher can open your portal.</div>' +
+        '<div style="margin-top:4px; font-size:0.95rem; color:#fde68a;">সময়ের মধ্যে অ্যাসেসমেন্ট জমা দাওনি, তাই পোর্টাল বন্ধ। স্যারের সঙ্গে কথা বলো।</div></div>' };
+  }
+  ids = openIds;
   if (ids.length) {
     var names = ids.map(function(id) { var t = hwCache.find(function(x) { return x.id === id; }); return t ? t.title : ''; }).filter(Boolean);
     return { tab: 'hw', ids: ids, msg: '🔒 Your portal is locked — submit your pending Assessment first.',
@@ -16880,7 +16994,7 @@ function openMissRuleSetting() {
           '<option value="teacher"' + (c.hwOpen === 'teacher' ? ' selected' : '') + '>Only when I (the teacher) unlock it</option>' +
           '<option value="auto"' + (c.hwOpen === 'auto' ? ' selected' : '') + '>By itself after the missed work is submitted</option></select></div>' +
         '<div><label class="label">🖥️ Online tests: full lock after how many missed in a row</label><input type="number" id="mr-n" class="input" min="2" max="10" value="' + c.n + '"></div>' +
-        '<div><label class="label">Days given for a redo</label><input type="number" id="mr-days" class="input" min="1" max="30" value="' + c.redoDays + '"></div>' +
+        '<div><label class="label">Last day for a submission</label><div style="font-size:0.8rem;">Closes by itself ' + HW_CLOSE_DAYS + ' days after the closing time (or after your check, when it must be sent again).</div><input type="hidden" id="mr-days" value="' + c.redoDays + '"></div>' +
       '</div></div>' +
     '<div class="card" style="margin-bottom:12px;"><b>2. Grade remark on checked assessment</b>' +
       '<p style="font-size:0.82rem; color:var(--text-muted); margin:4px 0 10px 0;">🌟 <b>Excellent</b> = 100% • 👍 <b>Good</b> = 70% or more • 📘 <b>Average</b> = below 70% (gets the hints). The student sees it on the checked copy.</p>' +
@@ -17077,7 +17191,7 @@ function renderAdminHwContent() {
       '</div>' +
       '<div style="font-size:0.8rem; color:var(--text-muted); line-height:1.7; margin-bottom:10px;">' +
         '📁 ' + esc(t.cls === 'ALL' ? 'All classes' : t.cls) + (t.batchNo && t.batchNo !== 'ALL' ? ' • ' + esc(t.batchNo) : '') + (t.board && t.board !== 'ALL' ? ' • 🏫 ' + esc(boardLabel(t.board, t.cls === 'ALL' ? '' : t.cls)) : '') + (t.sem && t.sem !== 'ALL' ? ' • 📘 <b>' + esc(semName(t.sem)) + '</b>' : '') + ' • 👥 ' + n + ' student(s) ' + onlyBadge(t.onlyFor) + '<br>' +
-        '🗓 <b>' + esc(hwWindowText(t)) + '</b>' + (t.dueAtMs ? (hwLateOk(t) ? ' (late allowed)' : ' (no late)') : '') + (k.marks ? ' • Full marks: <b>' + (t.maxMarks || 0) + '</b>' : '') +
+        '🗓 <b>' + esc(hwWindowText(t)) + '</b>' + (t.dueAtMs ? (hwLateOk(t) ? ' (late allowed for ' + HW_CLOSE_DAYS + ' days)' : ' (no late)') : '') + (k.marks ? ' • Full marks: <b>' + (t.maxMarks || 0) + '</b>' : '') +
         (t.hasPdf ? ' • 📄 question PDF' : '') +
       '</div>' +
       '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
@@ -17354,13 +17468,14 @@ function renderHwDetail() {
   var chip = function(v, label, bg) { return '<button type="button" class="badge' + (view === v ? '' : '') + '" style="border:' + (view === v ? '2px solid #fff' : '0') + '; cursor:pointer; background:' + bg + '; color:#fff; font:inherit; font-size:0.78rem; font-weight:800; padding:4px 10px;" onclick="hwDetail.view=\'' + v + '\'; renderHwDetail();">' + label + '</button>'; };
   var rows = shown.map(function(u) {
     var s = d.subs[u.id], f = d.fb[u.id];
-    var st = s ? '<span style="color:#86efac;">✅ ' + fmtDateTime(s.uploadedAt) + '</span>' + (s.late ? ' <span class="badge badge-hard">late</span>' : '') + (s.driveFailed ? '<br><span style="font-size:0.72rem; color:#fcd34d;" title="' + escA(s.driveFailed) + '">⚠ kept in the portal — your Drive did not answer</span>' : '')
+    var st = s ? '<span style="color:#86efac;">✅ ' + fmtDateTime(s.uploadedAt) + '</span>' + (s.late ? ' <span class="badge badge-hard">late</span>' : '') + (s.copyNo > 1 ? ' <span class="badge" style="background:#4f46e5; color:#fff;">📤 ' + hwOrd(Number(s.copyNo)) + ' copy</span>' : '') + (s.driveFailed ? '<br><span style="font-size:0.72rem; color:#fcd34d;" title="' + escA(s.driveFailed) + '">⚠ kept in the portal — your Drive did not answer</span>' : '')
       : (hwOverdue(t) ? '<span style="color:#fca5a5;">❌ Not submitted</span>' : '<span style="color:var(--text-muted);">⏳ Not yet</span>');
     var fbTxt = !f ? (s ? '<span class="badge" style="background:#dc2626; color:#fff;">🆕 NEW — to check</span>' : '<span style="color:var(--text-muted);">—</span>')
       : (f.status === 'missing' && s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)) ? '<span class="badge" style="background:#dc2626; color:#fff;">🆕 sent late — to check</span>'
       : (f.status === 'missing' ? (f.reupload ? '<span style="color:#fcd34d;">🗑️ PDF deleted — waiting for the right one</span>' : '<span style="color:#fca5a5;">Remark given</span>')
         : (f.wrongPdf ? '<span class="badge" style="background:#7f1d1d; color:#fff;">❌ Wrong PDF — told to send the right one</span>' : '<span style="color:#86efac;">✔ Checked</span>') + (f.halfRule ? ' <span style="font-size:0.72rem; color:#fde68a;">✋ &lt; half tried</span>' : '') + (k.marks && f.marks !== null && f.marks !== undefined ? ' <b>' + f.marks + ' / ' + (t.maxMarks || '') + '</b>' : '') +
-          (hwCopyState(s, f) === 'redo' ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (f.resubmit ? '<br><span style="font-size:0.72rem; color:#fde68a;">asked to correct</span>' : '')));
+          (hwCopyState(s, f) === 'redo' ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (f.resubmit ? '<br><span style="font-size:0.72rem; color:#fde68a;">asked to correct</span>' : '')) +
+          (hwAllCovered(f) ? '<br><span style="font-size:0.72rem; color:#86efac; font-weight:800;">✅ all questions covered</span>' : ''));
     return '<tr>' +
       '<td><input type="checkbox" ' + (s ? '' : 'disabled') + ' ' + (d.sel[u.id] ? 'checked' : '') + ' onchange="hwDetail.sel[\'' + escA(u.id) + '\']=this.checked; renderHwDetail();"></td>' +
       '<td><b>' + esc(u.fullName) + '</b><br><span style="font-size:0.74rem; color:var(--text-muted);">' + esc(u.id) + '</span></td>' +
@@ -17718,9 +17833,9 @@ function hwFeedbackGroups(f) {
 function hwFeedbackHtml(f, t) {
   var k = HW_KINDS[hwKind(t)];
   var groups = hwFeedbackGroups(f);
-  return '<div class="fb-card">' +
+  return '<div class="fb-card">' + hwCopiesHtml(f) +
     '<div class="fb-head">✅ Checked by your teacher' + (k.marks && f.marks !== null && f.marks !== undefined ? ' <span class="fb-marks">' + f.marks + ' / ' + (f.maxMarks || t.maxMarks) + '</span>' : '') + hwGradeBadge(f, t) + '</div>' +
-    (f.redoAuto && f.resubmit ? '<div style="margin:6px 0; padding:8px 10px; border-radius:8px; background:rgba(217,119,6,0.15); border:1px solid #d97706; color:#fde68a; font-size:0.86rem;">✏️ <b>' + (f.needMore && f.cover !== undefined ? 'You have done ' + f.cover + '% of the questions.' : 'A good start!') + '</b> Use the hints below, fix the rest and <b>send your fixed work</b> within ' + missCfg().redoDays + ' day(s)' + (missCfg().on ? ' — otherwise your portal will be locked' : '') + '.</div>' : '') +
+    (f.redoAuto && f.resubmit && !(t && hwClosed(t, f)) ? '<div style="margin:6px 0; padding:8px 10px; border-radius:8px; background:rgba(217,119,6,0.15); border:1px solid #d97706; color:#fde68a; font-size:0.86rem;">✏️ <b>' + (f.needMore && f.cover !== undefined ? 'You have done ' + f.cover + '% of the questions.' : 'A good start!') + '</b> Use the hints below, fix the rest and <b>send your fixed work</b> within ' + missCfg().redoDays + ' day(s)' + (missCfg().on ? ' — otherwise your portal will be locked' : '') + '.</div>' : '') +
     (f.remark ? '<div class="fb-remark">💬 ' + mxa(f.remark) + '</div>' : '') +
     (f.summary ? '<div class="fb-summary">' + mxa(f.summary) + '</div>' : '') +
     fbDetailHtml(f) +
@@ -18363,16 +18478,19 @@ async function stuOpenCheckedCopy(taskId) {
   box.setAttribute('data-open', '1');
   box.innerHTML = '<div class="chk-st" style="color:#fde68a; font-size:0.86rem; margin:8px 0;">⏳ Opening your checked copy…</div>';
   preloadPdfJs();
+  // tapped close → open while still loading: only the LAST opening may add pages (else every page came twice)
+  var run = box._run = (box._run || 0) + 1;
   try {
     var data = await chkCopyData(f);
     await pdfPagesEach(data, 1.3, function(n, total, img) {
-      if (box.getAttribute('data-open') !== '1') return;
+      if (box._run !== run || box.getAttribute('data-open') !== '1') return;
       var st = box.querySelector('.chk-st'); if (st) st.textContent = n < total ? '⏳ Page ' + n + ' of ' + total + '…' : '📄 ' + total + ' page(s) — the red / orange boxes are your mistakes (E1, E2 …), explained above.';
       var d = document.createElement('div');
       d.innerHTML = '<div style="font-size:0.76rem; font-weight:800; color:#93c5fd; margin:8px 0 3px;">Page ' + n + ' of ' + total + '</div><img src="' + img + '" alt="" style="width:100%; border-radius:8px; background:#fff; display:block;">';
       box.appendChild(d);
     });
   } catch (e) {
+    if (box._run !== run) return;
     box.innerHTML = '<div style="color:#fca5a5; font-size:0.86rem; margin:8px 0;">Your checked copy could not be opened — check the internet and try again.</div>';
     box.setAttribute('data-open', '');
   }
@@ -19045,7 +19163,7 @@ async function hwRemarkMissing() {
 // ===== student =====
 function hwPendingCount(u) {
   if (!hwCache || !hwMineCache) return 0;
-  return hwCache.filter(function(t) { return hwIsForStudent(t, u) && !hwOverdue(t) && !hwNotOpenYet(t) && !hwMineCache.subs[t.id]; }).length;
+  return hwCache.filter(function(t) { return hwIsForStudent(t, u) && !hwClosed(t, hwMineCache.fb[t.id]) && !hwNotOpenYet(t) && !hwMineCache.subs[t.id]; }).length;
 }
 
 var hwVisitMarked = false;
@@ -19057,13 +19175,14 @@ function renderStudentHwHtml(u) {
   var card = function(t) {
     var k = HW_KINDS[hwKind(t)], s = hwMineCache.subs[t.id], f = hwMineCache.fb[t.id], over = hwOverdue(t);
     var status = '';
-    var redoAsk = f && f.status === 'checked' && f.resubmit, redone = redoAsk && s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0);
+    var redoAsk = hwRedoAsked(f), redone = redoAsk && s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0);
+    var shut = hwClosed(t, f, hwGateTaskIds().indexOf(t.id) !== -1), shutAt = hwCloseAt(t, f);
     if (f && f.status === 'checked' && f.wrongPdf && !redone) {
       // ❌ a wrong PDF: no marks, no hints — send the right one (+ the warning)
       status = '<div class="blink-live" style="background:rgba(220,38,38,0.14); border:2px solid #dc2626; border-radius:12px; padding:12px 14px; color:#fecaca;">' +
         '<b style="font-size:1rem;">❌ Wrong PDF</b><div style="margin:4px 0 6px; font-size:0.88rem; color:#fff;">' + esc(WRONG_PDF_MSG.replace(/^❌\s*/, '')) + '</div>' +
         '<div style="font-size:0.82rem; font-weight:800; color:#fca5a5; margin-bottom:8px;">' + esc(WRONG_PDF_WARN) + '</div>' +
-        '<button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send the right PDF</button></div>';
+        (shut ? hwClosedHtml(shutAt) : '<div style="font-size:0.84rem; margin-bottom:6px;">Send it by <b>' + fmtDateTime(shutAt) + '</b>.</div><button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send the right PDF</button>') + '</div>';
     } else if (f && f.status === 'checked') {
       status = (hwNewFbIds[t.id] ? '<div class="fb-new blink-live">🆕 Your teacher has checked this — read the feedback below</div>' : '') +
         hwFeedbackHtml(f, t) +
@@ -19071,10 +19190,11 @@ function renderStudentHwHtml(u) {
         // 📄 the same report the teacher gets: feedback + the student's own pages with the mistakes marked
         stuCheckedCopyHtml(t, f, s) +
         '<button type="button" class="btn btn-blue btn-sm" style="margin-top:8px;" onclick="studentHwReport(\'' + escA(t.id) + '\')">📄 Download full report (feedback' + (f.chkId || f.pgKey ? ' + your checked copy' : '') + ')</button>' +
-      (redoAsk && !redone ? '<div class="blink-live" style="margin-top:8px; background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; color:#fde68a;"><b>✏️ Fix these mistakes and send your work again.</b>' + (f.needMore && f.cover !== undefined ? '<div style="font-size:0.88rem; margin:4px 0 2px 0; color:#fff;">📋 Done so far (all your copies together): <b>' + f.cover + '%</b> of the questions. Do the rest — when <b>' + missCfg().doneAt + '%</b> is done, you need not send it again.</div>' : '') + '<div style="font-size:0.84rem; margin:2px 0 8px 0;">Use the hints above. Do ONLY the questions that were wrong or left out, then send those pages. The questions you got right are already counted — do not send them again.</div>' + (f.needMore && missCfg().on ? '<div style="font-size:0.84rem; font-weight:800; color:#fca5a5; margin:0 0 8px 0;">⚠️ You must submit this assessment within ' + missCfg().redoDays + ' day(s) — otherwise your portal will be LOCKED.</div>' : '') + '<button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send my fixed work</button></div>' : '') +
-      (redone ? '<div style="margin-top:8px; color:#86efac; font-size:0.86rem;">📤 Your fixed work was sent on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' : '') +
+      (redoAsk && !redone && shut ? hwClosedHtml(shutAt) : '') +
+      (redoAsk && !redone && !shut ? '<div class="blink-live" style="margin-top:8px; background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; color:#fde68a;"><b>✏️ Fix these mistakes and send your work again.</b>' + (f.needMore && f.cover !== undefined ? '<div style="font-size:0.88rem; margin:4px 0 2px 0; color:#fff;">📋 Done so far (all your copies together): <b>' + f.cover + '%</b> of the questions. Do the rest — when <b>' + missCfg().doneAt + '%</b> is done, you need not send it again.</div>' : '') + '<div style="font-size:0.84rem; margin:2px 0 8px 0;">Use the hints above. Do ONLY the questions that were wrong or left out, then send those pages. The questions you got right are already counted — do not send them again.</div>' + '<div style="font-size:0.84rem; font-weight:800; color:#fca5a5; margin:0 0 8px 0;">⚠️ Submit by ' + fmtDateTime(shutAt) + ' — after that the submission closes and your portal will be closed.</div>' + '<button type="button" class="btn btn-purple btn-sm" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Send my fixed work</button></div>' : '') +
+      (redone ? '<div style="margin-top:8px; color:#86efac; font-size:0.86rem;">📤 Your fixed work (' + hwOrd(Number(s.copyNo || 2)) + ' copy) was sent on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' : '') +
       // ✅ nothing more to send (the fixed work is checked, or 95% and more is right)
-      (!f.resubmit && !redone ? (function() {
+      (!redoAsk && !redone ? (function() {
         var p = hwPct(f, t), rest = p !== null && p < 100;
         return '<div style="margin-top:8px; padding:10px 12px; border-radius:10px; background:rgba(22,163,74,0.14); border:1px solid #16a34a; color:#bbf7d0;">' +
           '<b style="font-size:1rem;">✅ All clear — nothing pending.</b>' + (f.cover !== undefined && f.cover < 100 ? '<div style="font-size:0.84rem; margin-top:3px;">📋 ' + f.cover + '% of the questions done (all your copies together).</div>' : '') +
@@ -19084,15 +19204,15 @@ function renderStudentHwHtml(u) {
     } else if (f && f.status === 'missing') {
       var lateSub = s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0);
       status = '<div style="background:rgba(220,38,38,0.12); border:1px solid #dc2626; border-radius:10px; padding:10px 12px; color:#fca5a5;"><b>' + (f.reupload ? '🗑️ Your PDF was removed by your teacher' : '❌ Not submitted') + '</b>' + (f.remark ? '<div style="color:#fecaca; margin-top:4px;">💬 ' + esc(f.remark) + '</div>' : '') +
-        (!lateSub && !f.reupload && (f.lockWarn || missLockWarnText()) ? '<div class="blink-live" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:#7f1d1d; color:#fff; font-weight:700;">' + esc(f.lockWarn || missLockWarnText()) + '</div>' : '') +
-        (lateSub ? '<div style="color:#86efac; margin-top:6px;">📤 Submitted later on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' + hwChangeBoxHtml(t, s) :((hwCanUpload(t) || f.reupload) ? '<button type="button" class="btn btn-purple btn-sm" style="margin-top:8px;" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 ' + (f.reupload ? 'Upload the right PDF' : 'Submit it now (PDF)') + '</button>' : '')) + '</div>';
+        (!lateSub && !f.reupload && !shut && (f.lockWarn || missLockWarnText()) ? '<div class="blink-live" style="margin-top:8px; padding:8px 10px; border-radius:8px; background:#7f1d1d; color:#fff; font-weight:700;">' + esc(f.lockWarn || missLockWarnText()) + '</div>' : '') +
+        (lateSub ? '<div style="color:#86efac; margin-top:6px;">📤 Submitted later on ' + fmtDateTime(s.uploadedAt) + ' — your teacher will check it.</div>' + hwChangeBoxHtml(t, s) :(hwCanUpload(t) ? (shutAt ? '<div style="margin-top:6px; color:#fde68a; font-size:0.84rem;">Open only until <b>' + fmtDateTime(shutAt) + '</b>.</div>' : '') + '<button type="button" class="btn btn-purple btn-sm" style="margin-top:8px;" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 ' + (f.reupload ? 'Upload the right PDF' : 'Submit it now (PDF)') + '</button>' : (shut ? hwClosedHtml(shutAt) : ''))) + '</div>';
     } else if (s) {
       status = '<div class="hw-done"><span class="hw-done-tick">✅ Submitted</span><span>' + fmtDateTime(s.uploadedAt) + (s.late ? ' <span class="badge badge-hard">late</span>' : '') + (s.changed ? ' <span class="badge" style="background:#1e293b; color:#93c5fd;">changed ' + s.changed + '×</span>' : '') + ' — waiting for your teacher to check it.</span></div>' +
         hwChangeBoxHtml(t, s);
     } else if (hwNotOpenYet(t)) {
       status = '<div style="background:rgba(59,130,246,0.12); border:1px solid #3b82f6; border-radius:10px; padding:10px 12px; color:#bfdbfe;">🔒 Submission opens on <b>' + fmtDateTime(t.openAtMs) + '</b>' + (t.dueAtMs ? ' and closes on <b>' + fmtDateTime(t.dueAtMs) + '</b>' : '') + '. Do the work now — the upload button comes at the opening time.</div>';
-    } else if (over && !hwLateOk(t) && hwGateTaskIds().indexOf(t.id) === -1) {
-      status = '<div style="background:rgba(220,38,38,0.12); border:1px solid #dc2626; border-radius:10px; padding:10px 12px; color:#fca5a5;">⛔ <b>Submission closed</b> on ' + fmtDateTime(t.dueAtMs) + '. Please talk to your teacher.</div>';
+    } else if (!hwCanUpload(t)) {
+      status = hwClosedHtml(shutAt || t.dueAtMs);
     } else {
       status = '<button type="button" class="btn ' + (over ? 'btn-slate' : 'btn-purple blink-live') + ' btn-block" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Upload your work (PDF' + (over ? ', late' : '') + ')</button>' +
         // the rules, before the first upload
@@ -19101,7 +19221,7 @@ function renderStudentHwHtml(u) {
     return '<div class="card" style="border-left:4px solid ' + (k.marks ? '#6366f1' : '#22c55e') + ';">' +
       '<div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;">' +
         '<span class="badge" style="background:#1e293b;">' + k.icon + ' ' + k.title + (k.marks ? ' • ' + t.maxMarks + ' marks' : '') + '</span>' +
-        '<span style="font-size:0.78rem; font-weight:800; color:' + (over ? '#fca5a5' : '#fcd34d') + ';">🗓 ' + (over ? 'Closed ' + fmtDateTime(t.dueAtMs) : esc(hwWindowText(t))) + '</span>' +
+        '<span style="font-size:0.78rem; font-weight:800; color:' + (over ? '#fca5a5' : '#fcd34d') + ';">🗓 ' + (over ? (!s && !shut ? '⚠️ Last day to submit: ' + fmtDateTime(shutAt) : 'Closed ' + fmtDateTime(t.dueAtMs)) : esc(hwWindowText(t))) + '</span>' +
       '</div>' +
       '<h3 style="margin:8px 0 6px 0;">' + esc(t.title) + '</h3>' +
       (t.instructions ? '<div style="white-space:pre-wrap; font-size:0.9rem; background:#090d16; border:1px solid #1e293b; border-radius:10px; padding:10px; margin-bottom:8px;">' + mxa(t.instructions) + '</div>' : '') +
@@ -19130,7 +19250,7 @@ function hwCanChange(t, s) {
   var f = hwMineCache && hwMineCache.fb[t.id];
   if (f && f.status === 'checked') return false;                                       // checked: no more changes
   if (f && f.status === 'missing' && !(Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) return false;
-  return true;
+  return !hwClosed(t, f);
 }
 function hwChangeBoxHtml(t, s) {
   if (!hwCanChange(t, s)) return '';
@@ -19151,8 +19271,8 @@ function hwPickFile(taskId, change) {
   if (change && !hwChanging) { showToast('Your teacher has already checked this copy — it cannot be changed now.', 'error'); return; }
   // ⏰ outside the teacher's window (a correction the teacher asked for is always allowed; so is changing a wrong PDF before it is checked)
   var fb = hwMineCache && hwMineCache.fb[t.id];
-  if (!hwChanging && !(fb && fb.status === 'checked' && fb.resubmit) && !(fb && fb.reupload) && !hwCanUpload(t)) {
-    showToast(hwNotOpenYet(t) ? '🔒 Submission opens on ' + fmtDateTime(t.openAtMs) + '.' : '⛔ Submission closed on ' + fmtDateTime(t.dueAtMs) + '.', 'error');
+  if (hwChanging ? hwClosed(t, fb) : !hwCanUpload(t)) {
+    showToast(hwNotOpenYet(t) && !hwClosed(t, fb) ? '🔒 Submission opens on ' + fmtDateTime(t.openAtMs) + '.' : '⛔ Submission closed on ' + fmtDateTime(hwCloseAt(t, fb) || t.dueAtMs) + '.', 'error');
     return;
   }
   var drive = driveForClass(currentUser.studentClass || currentUser.batch || '');
@@ -19163,6 +19283,8 @@ function hwPickFile(taskId, change) {
 var HW_MAX_MB = 30;      // a student may choose a PDF up to 30 MB (above 25 MB the phone makes it smaller first)
 // the student's work (one PDF data URL) → the teacher's Google Drive of the class, or the database
 async function hwUploadData(t, data, name) {
+  // the time may have run out while the pages were being chosen
+  if (hwChanging ? hwClosed(t, hwMyFb(t)) : !hwCanUpload(t)) { hwChanging = false; showToast('⛔ Submission is closed — this assessment cannot be sent now.', 'error'); renderStudentDashContent(); return; }
   var cls = currentUser.studentClass || currentUser.batch || '';
   var drive = driveForClass(cls);
   var meta = { id: t.id + '_' + currentUser.id, taskId: t.id, studentId: currentUser.id, studentName: currentUser.fullName || '', cls: cls, name: name, sizeKb: Math.round(data.length * 0.75 / 1024), uploadedAt: Date.now(), late: hwOverdue(t) };
@@ -19170,6 +19292,7 @@ async function hwUploadData(t, data, name) {
   var prev = hwMineCache && hwMineCache.subs[t.id], changing = hwChanging && prev;
   hwChanging = false;
   if (changing) { meta.late = !!prev.late; meta.firstAt = prev.firstAt || prev.uploadedAt; meta.changed = Number(prev.changed || 0) + 1; }
+  meta.copyNo = prev ? Number(prev.copyNo || 1) + (changing ? 0 : 1) : 1;      // 1st, 2nd, 3rd copy
   var viaDrive = false;
   if (drive) {
     // into the teacher's Google Drive: Assessment / Class / Year / Task / Name_number_task.pdf
@@ -19199,6 +19322,7 @@ async function handleHwUpload(e) {
   e.target.value = '';
   var t = (hwCache || []).find(function(x) { return x.id === hwUploadTask; });
   if (!f || !t || !currentUser) return;
+  if (!hwCanUpload(t)) { showToast('⛔ Submission is closed — this assessment cannot be sent now.', 'error'); return; }
   var cls = currentUser.studentClass || currentUser.batch || '';
   var drive = driveForClass(cls);
   var maxMb = drive ? 10 : SHEET_MAX_MB;
@@ -20337,7 +20461,7 @@ function pdfPickImgs(fileList) {
   var i = 0;
   (function next() {
     if (i >= files.length) { renderPdfPicker(''); return; }
-    compressImage(files[i++], 1600, 0.72, function(d) { if (d) pdfPick.imgs.push(d); next(); });
+    compressImage(files[i++], 1600, 0.72, function(d) { if (d && pdfPick.imgs.indexOf(d) === -1) pdfPick.imgs.push(d); next(); });
   })();
 }
 // photos (JPEG data URLs) → one PDF data URL, each page the size of its photo (A4 width)

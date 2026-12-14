@@ -3951,7 +3951,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261213101139';
+var APP_BUILD = '20261215000512';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -10283,7 +10283,7 @@ function aiHintSystem(c) {
     '2. Give 2 to 5 short numbered hints: which concept / formula / theorem to use, how to start, and what to do next. You may show at most the first step.\n' +
     '3. If the student asks for another hint, give the NEXT small step only — still not the answer.\n' +
     '4. MATHS FORMAT (the app draws it with KaTeX): put EVERY formula, symbol, variable, number with a power / index, fraction, root, limit, integral or equation inside \\( ... \\) (inline) or \\[ ... \\] (on its own line), e.g. \\( x_1 + x_2 = \\frac{5}{2} \\), \\( \\sqrt{3} \\), \\[ \\int_0^1 x^2\\,dx \\]. Never write a LaTeX command (\\frac, \\sqrt, \\alpha …), _ or ^ outside \\( \\) / \\[ \\]. Use single backslashes. Do not use Markdown: no ** **, no #, no backticks, no code blocks — plain text with numbered hints.\n' +
-    '5. Reply in the language the student used (Bengali, English or a mix). Keep it short, warm and encouraging.\n' +
+    '5. LANGUAGE: always write with English (Latin) letters only — never Bengali, Hindi or any other script, even if earlier replies in this chat used one. If the student writes in English, reply in simple English. If the student writes in a local language (Bengali, Hindi …, in its own script or in English letters), reply in that same language written in English letters (e.g. Banglish: "Prothome formula ta lekho"), keeping the maths words in English. Keep it short, warm and encouraging.\n' +
     '6. If the question or the photo is unclear, ask the student to type the question or send a clearer photo.\n' +
     '7. Help only with studies (mathematics and school subjects). For anything else say politely that you can only help with studies.\n' +
     '8. Do not add a closing line asking whether they understood — the app adds it.\n' +

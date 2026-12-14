@@ -1889,7 +1889,7 @@ function hwFbMetaApply(d) {
   Object.keys(m).forEach(function(k) {
     var v = m[k]; if (!v || !Array.isArray(v)) return;
     var i = k.lastIndexOf('|'); if (i < 1) return;
-    list.push({ taskId: k.slice(0, i), studentId: k.slice(i + 1), status: v[0] === 2 ? 'missing' : 'checked', checkedAt: Number(v[1] || 0), resubmit: !!v[2], wrongPdf: !!v[3], subAt: Number(v[4] || 0) });
+    list.push({ taskId: k.slice(0, i), studentId: k.slice(i + 1), status: v[0] === 2 ? 'missing' : 'checked', checkedAt: Number(v[1] || 0), resubmit: !!v[2], wrongPdf: !!v[3], subAt: Number(v[4] || 0), reupload: !!v[5] });
   });
   var first = !hwFbLive;
   hwFbLive = list;
@@ -1901,7 +1901,7 @@ function hwFbMetaApply(d) {
   // once: the summary is made from the old feedback records (in the background, a minute after opening)
   if (!hwFbMetaFull && !hwFbBackfillAt) { hwFbBackfillAt = Date.now(); setTimeout(hwFbMetaBackfill, 60000); }
 }
-function hwFbMetaEntry(f) { return f && f.status ? [f.status === 'missing' ? 2 : 1, Number(f.checkedAt || 0), f.resubmit ? 1 : 0, f.wrongPdf ? 1 : 0, Number(f.subAt || 0)] : null; }
+function hwFbMetaEntry(f) { return f && f.status ? [f.status === 'missing' ? 2 : 1, Number(f.checkedAt || 0), f.resubmit ? 1 : 0, f.wrongPdf ? 1 : 0, Number(f.subAt || 0), f.reupload ? 1 : 0] : null; }
 // a feedback saved as a NEW check (checkedAt = just now): it remembers which upload of the copy it checked
 function hwFbStampSub(fb) {
   try { hwFbStampCopies(fb); } catch (e) {}
@@ -1926,7 +1926,11 @@ function hwFbMetaPut(fbs, extra) {
     var save = FBAPI.hwFeedbackSave, del = FBAPI.hwFeedbackDelete;
     FBAPI.hwFeedbackSave = function(fb) {
       try { hwFbStampSub(fb); } catch (e) {}
-      return save(fb).then(function(r) { try { hwFbMetaPut([fb]); } catch (e) {} return r; });
+      return save(fb).then(function(r) {
+        try { hwFbMetaPut([fb]); } catch (e) {}
+        if (fb.wrongPdf || fb.reupload) setTimeout(wrongPdfRun, 4000);      // the wrong-PDF alert goes at once
+        return r;
+      });
     };
     if (del) FBAPI.hwFeedbackDelete = function(id) {
       return del(id).then(function(r) {
@@ -2789,7 +2793,7 @@ window.onCloudReady = function() {
     if (!window._rankTimer) window._rankTimer = setInterval(publishRankers, 120000);
     // 🔒 miss lock: checked a little after opening, then every 10 minutes while the teacher's app is open
     setTimeout(function() { runMissCheck(true); }, 8000);
-    setTimeout(feeRemindRun, 25000); setTimeout(asmtRemindRun, 40000); setTimeout(picnicAutoPush, 55000); if (!window._feeRTimer) window._feeRTimer = setInterval(function() { feeRemindRun(); asmtRemindRun(); picnicAutoPush(); updatePicnicBadge(); }, 1800000);   // 💳 fee reminder push (10th–15th)
+    setTimeout(feeRemindRun, 25000); setTimeout(asmtRemindRun, 40000); setTimeout(wrongPdfRun, 48000); setTimeout(picnicAutoPush, 55000); if (!window._feeRTimer) window._feeRTimer = setInterval(function() { feeRemindRun(); asmtRemindRun(); wrongPdfRun(); picnicAutoPush(); updatePicnicBadge(); }, 1800000);   // 💳 fee reminder push (10th–15th)
     setTimeout(autoGalleryToDrive, 12000);   // ☁️ slideshow photos → Google Drive by themselves (when the Drive script allows it)
     setTimeout(shrinkGalleryInDb, 30000);    // 🪶 photos still in the database: made light (~45 KB)
     if (!window._missTimer) window._missTimer = setInterval(function() { runMissCheck(false); }, 600000);
@@ -3951,7 +3955,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261215000512';
+var APP_BUILD = '20261215001641';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7678,7 +7682,8 @@ function renderStudentDashContent(live) {
   // (on the Fees page during an assessment lock: a short line instead of the big lock notice)
   var html = !gate ? '' : (studentTab === gate.tab ? gate.html
     : '<div class="card" style="border:2px solid #dc2626; background:rgba(220,38,38,0.12); color:#fecaca; padding:10px 14px;">🔒 Your portal is locked — only <b>Assessment</b> and <b>Fees</b> open. <button type="button" class="btn btn-red btn-sm" style="margin-left:6px;" onclick="setStudentTab(\'hw\')">📒 Go to Assessment</button></div>');
-  if (!gate) html = asmtRemindHtml() + feeRemindHtml() + html;         // 💳 the fee reminder (10th–15th), every day until the fee is recorded
+  if (!gate) html = asmtRemindHtml() + feeRemindHtml() + html;
+  html = wrongPdfHtml() + html;                       // ❌ on every page until the right PDF is in         // 💳 the fee reminder (10th–15th), every day until the fee is recorded
 
   if (studentTab === 'notices') {
     html += '<div class="page-title">📢 Notice Board</div>';
@@ -16597,11 +16602,89 @@ function asmtPending(u) {            // the open assessments this student has no
     return hwIsForStudent(t, u) && !hwNotOpenYet(t) && !hwClosed(t, f) && !hwMineCache.subs[t.id] && !(f && f.status === 'checked');
   });
 }
+// ================= ❌ WRONG PDF: alerts again and again until the right PDF is uploaded =================
+var WRONG_ALERT = '❌ You uploaded the WRONG PDF. Upload the RIGHT PDF now.';
+var WRONG_ALERT_BN = 'তুমি ভুল পিডিএফ দিয়েছ। সঠিক পিডিএফ আপলোড করো।';
+function isWrongPdfFb(f) { return !!f && ((f.status === 'checked' && !!f.wrongPdf) || (f.status === 'missing' && !!f.reupload)); }
+function wrongPdfList(u) {
+  if (!u || !hwCache || !hwMineCache) return [];
+  return hwCache.filter(function(t) {
+    var f = hwMineCache.fb[t.id], s = hwMineCache.subs[t.id];
+    return hwIsForStudent(t, u) && isWrongPdfFb(f) && !hwClosed(t, f) && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
+  });
+}
+function wrongPdfHtml() {
+  if (cloud.role !== 'student' || !currentUser || examState) return '';
+  var list = wrongPdfList(currentUser);
+  if (!list.length) return '';
+  setTimeout(wrongPdfTick, 800);
+  return list.map(function(t) {
+    return '<div class="card" style="border:3px solid #dc2626; background:rgba(220,38,38,0.18); color:#fecaca; margin-bottom:12px;">' +
+      '<div class="blink-live" style="font-size:1.1rem; font-weight:900; color:#fff;">' + WRONG_ALERT + '</div>' +
+      '<div style="margin-top:4px; font-weight:800; color:#fde68a;">' + WRONG_ALERT_BN + '</div>' +
+      '<div style="margin-top:6px; font-size:0.9rem;"><b>' + esc(t.title) + '</b> — last day ' + esc(fmtDateTime(hwCloseAt(t, hwMineCache.fb[t.id]))) + '</div>' +
+      '<button type="button" class="btn btn-amber btn-sm" style="margin-top:8px;" onclick="hwPickFile(\'' + escA(t.id) + '\')">📤 Upload the right PDF</button></div>';
+  }).join('');
+}
+var wrongPdfSaidAt = 0;
+function wrongPdfTick() {
+  if (cloud.role !== 'student' || !currentUser || examState || Date.now() - wrongPdfSaidAt < 4 * 60000) return;
+  var list = wrongPdfList(currentUser);
+  if (!list.length) return;
+  wrongPdfSaidAt = Date.now();
+  var msg = WRONG_ALERT + ' (' + list[0].title + ')';
+  showToast(msg, 'error');
+  sysNotify('❌ Wrong PDF', msg + ' ' + WRONG_ALERT_BN, 'wrongpdf', 'hw');
+}
+// every 5 minutes while the app is open; every 10 minutes the newest check is fetched too
+var wrongPdfTicks = 0;
+setInterval(function() {
+  if (cloud.role !== 'student' || !currentUser || examState) return;
+  if (++wrongPdfTicks % 2 === 0 && hwCache && !document.querySelector('.pp-btn')) loadHw(true);
+  wrongPdfTick();
+}, 5 * 60000);
+// 👩‍🏫 the teacher's portal: one message at once, then 9, 12, 3, 6 and 9 o'clock until the right PDF comes (or it closes)
+var WRONG_HOURS = [9, 12, 15, 18, 21], wrongPdfBusy = false;
+async function wrongPdfRun() {
+  if (cloud.role !== 'admin' || !cloud.ready || wrongPdfBusy || !pushReady() || !adminDataLoaded() || !hwCache || !hwSubsLive || !hwFbLive) return;
+  wrongPdfBusy = true;
+  try {
+    var users = DB.get(K.U).filter(isActiveStu), now = Date.now(), sent = cloud.feeSent || {}, newSent = {}, want = {};
+    for (var i = 0; i < hwFbLive.length; i++) {
+      var f = hwFbLive[i];
+      if (!isWrongPdfFb(f)) continue;
+      var t = hwCache.find(function(x) { return x.id === f.taskId; }), u = users.find(function(x) { return x.id === f.studentId; });
+      if (!t || !u || !hwIsForStudent(t, u)) continue;
+      if (hwSubsLive.some(function(s) { return s.taskId === f.taskId && s.studentId === f.studentId && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0); })) continue;
+      var close = hwCloseAt(t, { status: f.status, resubmit: true, wrongPdf: f.wrongPdf, reupload: f.reupload, checkedAt: f.checkedAt });
+      if (close <= now) continue;
+      want[u.id] = Math.max(want[u.id] || 0, close);
+      var k1 = ('wp_' + t.id + '_' + u.id + '_' + f.checkedAt).replace(/[^A-Za-z0-9_]/g, '');
+      if (!sent[k1] && !newSent[k1] && now - Number(f.checkedAt || 0) < 86400000) {
+        if (await pushSend([u.id], '❌ Wrong PDF — upload the right one', WRONG_ALERT + ' (' + t.title + ') ' + WRONG_ALERT_BN, 'hw', k1)) newSent[k1] = now;
+      }
+    }
+    for (var d = 0; d < 2; d++) for (var h = 0; h < WRONG_HOURS.length; h++) {
+      var base = new Date(), at = new Date(base.getFullYear(), base.getMonth(), base.getDate() + d, WRONG_HOURS[h], 0, 0).getTime();
+      if (at <= now + 90000) continue;
+      var ids = Object.keys(want).filter(function(id) { return want[id] > at; }), key = 'wrongpdf_' + at;
+      if (!ids.length && !sent[key]) continue;      // nobody left: an earlier schedule is emptied
+      if (await pushSend(ids, '❌ Wrong PDF — upload the right one', WRONG_ALERT + ' ' + WRONG_ALERT_BN, 'hw', key, at) && !sent[key]) newSent[key] = now;
+    }
+    if (Object.keys(newSent).length) {
+      var keep = {}, merged = Object.assign({}, cloud.feeSent || {}, newSent);
+      Object.keys(merged).forEach(function(k) { if (Number(merged[k]) > Date.now() - 20 * 86400000) keep[k] = merged[k]; });
+      cloud.feeSent = keep;
+      try { FBAPI.saveSetting('config', { feeSent: keep }); } catch (e) {}
+    }
+  } catch (e) { /* tried again later */ }
+  finally { wrongPdfBusy = false; }
+}
 function asmtRedoList(u) {      // checked, but not complete yet: the student must send the rest
   if (!u || !hwCache || !hwMineCache) return [];
   return hwCache.filter(function(t) {
     var f = hwMineCache.fb[t.id], s = hwMineCache.subs[t.id];
-    return hwIsForStudent(t, u) && hwRedoAsked(f) && !hwClosed(t, f) && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
+    return hwIsForStudent(t, u) && hwRedoAsked(f) && !f.wrongPdf && !hwClosed(t, f) && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0));
   });
 }
 function asmtRedoHtml() {
@@ -16667,7 +16750,7 @@ async function asmtRemindRun() {
     if (hwFbLive) {
       var want = {};                                         // student → the latest closing time of what is pending
       hwFbLive.forEach(function(f) {
-        if (f.status !== 'checked' || !f.resubmit) return;
+        if (f.status !== 'checked' || !f.resubmit || f.wrongPdf) return;
         var t = hwCache.find(function(x) { return x.id === f.taskId; }), u = users.find(function(x) { return x.id === f.studentId; });
         if (!t || !u || !hwIsForStudent(t, u)) return;
         if (hwSubsLive.some(function(s) { return s.taskId === f.taskId && s.studentId === f.studentId && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0); })) return;
@@ -17473,7 +17556,7 @@ function renderHwDetail() {
     var fbTxt = !f ? (s ? '<span class="badge" style="background:#dc2626; color:#fff;">🆕 NEW — to check</span>' : '<span style="color:var(--text-muted);">—</span>')
       : (f.status === 'missing' && s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)) ? '<span class="badge" style="background:#dc2626; color:#fff;">🆕 sent late — to check</span>'
       : (f.status === 'missing' ? (f.reupload ? '<span style="color:#fcd34d;">🗑️ PDF deleted — waiting for the right one</span>' : '<span style="color:#fca5a5;">Remark given</span>')
-        : (f.wrongPdf ? '<span class="badge" style="background:#7f1d1d; color:#fff;">❌ Wrong PDF — told to send the right one</span>' : '<span style="color:#86efac;">✔ Checked</span>') + (f.halfRule ? ' <span style="font-size:0.72rem; color:#fde68a;">✋ &lt; half tried</span>' : '') + (k.marks && f.marks !== null && f.marks !== undefined ? ' <b>' + f.marks + ' / ' + (t.maxMarks || '') + '</b>' : '') +
+        : (f.wrongPdf ? '<span class="badge" style="background:#7f1d1d; color:#fff;">❌ Wrong PDF — told to send the right one</span>' + (s && Number(s.uploadedAt || 0) <= Number(f.checkedAt || 0) ? ' <span style="font-size:0.72rem; color:#fca5a5;">🔔 alerts are on</span>' : '') : '<span style="color:#86efac;">✔ Checked</span>') + (f.halfRule ? ' <span style="font-size:0.72rem; color:#fde68a;">✋ &lt; half tried</span>' : '') + (k.marks && f.marks !== null && f.marks !== undefined ? ' <b>' + f.marks + ' / ' + (t.maxMarks || '') + '</b>' : '') +
           (hwCopyState(s, f) === 'redo' ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (f.resubmit ? '<br><span style="font-size:0.72rem; color:#fde68a;">asked to correct</span>' : '')) +
           (hwAllCovered(f) ? '<br><span style="font-size:0.72rem; color:#86efac; font-weight:800;">✅ all questions covered</span>' : ''));
     return '<tr>' +

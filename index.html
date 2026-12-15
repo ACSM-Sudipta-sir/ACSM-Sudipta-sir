@@ -3955,7 +3955,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261215001641';
+var APP_BUILD = '20261216005139';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -6734,6 +6734,10 @@ async function testQuestionsPdf(tid, withAns, opt) {
   opt = opt || {};
   var t = DB.get(K.T).find(function(x) { return x.id === tid; });
   if (!t) return;
+  if (t.hasPaperPdf && !withAns) {
+    openPdfViewer(t.title + ' — question paper', '📄', async function() { var q = await FBAPI.hwQuestionGet('exq_' + t.id); return q && String(q).indexOf('data:') !== 0 ? 'data:application/pdf;base64,' + q : q; }, { noMark: false });
+    return;
+  }
   var w = window.open('', '_blank');
   if (!w) { showToast('Please allow pop-ups for this site, then try again.', 'error'); return; }
   w.document.write('<p style="font-family:sans-serif">Making the question paper…</p>');
@@ -7831,13 +7835,30 @@ function updateExamTimerDisplay() {
 
 // ✍️ a written (Subjective) exam: the WHOLE question paper on one page, like a paper — the student scrolls down.
 // Numbered Q1, Q2 … with the marks of each question; the answers are written in the notebook. No download.
+var paperPdfCache = {};
+async function paperPdfShow(t) {
+  var box = document.getElementById('paper-pdf-box'); if (!box) return;
+  try {
+    var data = paperPdfCache[t.id] || (paperPdfCache[t.id] = await FBAPI.hwQuestionGet('exq_' + t.id));
+    if (data && String(data).indexOf('data:') !== 0) data = 'data:application/pdf;base64,' + data;
+    if (!data) throw new Error('none');
+    preloadPdfJs();
+    var run = box._run = (box._run || 0) + 1; box.innerHTML = '';
+    await pdfPagesEach(data, 1.4, function(n, total, img) {
+      if (box._run !== run) return;
+      var d = document.createElement('div');
+      d.innerHTML = '<div style="font-size:0.74rem; color:#93c5fd; margin:6px 0 2px;">Question paper — page ' + n + ' of ' + total + '</div><img src="' + img + '" alt="" style="width:100%; border-radius:8px; background:#fff; display:block;">';
+      box.appendChild(d);
+    });
+  } catch (e) { box.innerHTML = '<div style="color:#fca5a5; font-size:0.86rem;">The question paper could not be loaded — check the internet and <button type="button" class="btn btn-slate btn-xs" onclick="paperPdfShow(examState.test)">try again</button>.</div>'; }
+}
 function renderPaperAll() {
   var qs = examState.questions || [], t = examState.test || {};
   var total = qs.reduce(function(a, q) { return a + Number(q.marks || 0); }, 0);
   var rows = qs.map(function(q, i) {
     return '<div id="paper-q-' + i + '" style="padding:14px 0; border-bottom:1px dashed #334155; scroll-margin-top:130px;">' +
       '<div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">' +
-        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + paperOptsHtml(q) + '</div>' +
+        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + (t.hasPaperPdf ? '<span style="color:var(--text-muted);">(see the question paper above)</span>' : mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + paperOptsHtml(q)) + '</div>' +
         '<span class="badge" style="background:#1e293b; flex-shrink:0;">[' + Number(q.marks || 0) + ']</span>' +
       '</div></div>';
   }).join('');
@@ -7849,9 +7870,11 @@ function renderPaperAll() {
       '</div>' +
       '<div style="margin:8px 0; padding:10px 12px; border-radius:10px; background:rgba(139,92,246,0.12); border:1px dashed #8b5cf6; font-size:0.86rem; color:#ddd6fe;">' +
         '✍️ Write the full solutions in your <b>notebook</b> (write the question number). When the time is over press <b>Submit</b>, then upload all pages as <b>one PDF</b>.</div>' +
+      (t.hasPaperPdf ? '<div id="paper-pdf-box" style="margin:8px 0;"><div style="color:#fde68a; font-size:0.86rem;">⏳ Loading the question paper…</div></div>' : '') +
       rows +
       '<div style="margin-top:16px; text-align:center;"><button type="button" data-tap="submit" class="tap-btn green" style="margin:0 auto;">✅ SUBMIT</button></div>' +
     '</div>';
+  if (t.hasPaperPdf) setTimeout(function() { paperPdfShow(t); }, 30);
   renderExamPalette();
   setTimeout(function() { renderMath(document.getElementById('exam-question-area')); hydrateQImages(document.getElementById('exam-question-area')); }, 30);
 }
@@ -14456,6 +14479,48 @@ function ebPlanFill() {
   var tot = order.reduce(function(s, id) { return s + marks[id]; }, 0);
   showToast('✅ Picked ' + order.length + ' question(s): ' + parts.join(' + ') + ' = ' + tot + ' marks.' + (missing ? ' ⚠️ ' + missing + ' short — the Question Bank has too few for the rest.' : ''), missing ? 'error' : 'success');
 }
+// 📎 a written paper given as a PDF: the marks of each question are typed (e.g. "5x2, 2x10" or "2,2,2,2,2,10,10")
+function ebPdfMarksList(txt) {
+  var out = [];
+  String(txt || '').split(/[,;\n]+/).forEach(function(part) {
+    part = part.trim(); if (!part) return;
+    var m = part.match(/^(\d+)\s*[x×*]\s*(\d+(?:\.\d+)?)$/i);
+    if (m) { for (var i = 0; i < Math.min(60, Number(m[1])); i++) out.push(Number(m[2])); }
+    else if (/^\d+(\.\d+)?$/.test(part) && Number(part) > 0) out.push(Number(part));
+  });
+  return out.slice(0, 80);
+}
+function ebPdfOn(st) { return !!(st.pdfPaper || (st.pdfPaperHas && !st.pdfPaperOff)); }
+function ebPdfPaperHtml(st) {
+  var list = ebPdfMarksList(st.pdfPaperMarks), tot = list.reduce(function(a, b) { return a + b; }, 0), on = ebPdfOn(st);
+  return '<div style="background:#090d16; border:1px solid #38bdf8; border-radius:12px; padding:12px; margin:0 0 12px 0;">' +
+    '<div style="font-weight:900; color:#7dd3fc;">📎 Question paper as a PDF <span style="font-weight:600; font-size:0.76rem; color:var(--text-muted);">(optional — use it instead of picking questions)</span></div>' +
+    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">Upload your own paper (PDF, up to 10 MB). Students see it on the exam page, and it becomes page 2 of every checked copy. Type the <b>marks of each question in the order of the paper</b>, e.g. <b>5x2, 2x10</b> (five 2-mark + two 10-mark questions) or <b>2,2,2,2,2,10,10</b>. The total adds up by itself (a 30-mark or an 80-mark paper, any).</div>' +
+    '<input type="file" accept="application/pdf,.pdf" class="input" style="margin:0 0 6px 0;" onchange="ebPdfPick(this)">' +
+    (on ? '<div style="font-size:0.82rem; color:#86efac; margin-bottom:6px;">✅ ' + esc(st.pdfPaper ? st.pdfPaper.name : 'The saved question paper') + (st.pdfPaper || st.pdfPaperPages ? ' (' + (st.pdfPaper ? st.pdfPaper.pages : st.pdfPaperPages) + ' page(s))' : '') + ' <button type="button" class="btn btn-slate btn-xs" onclick="ebPdfRemove()">✕ Remove the PDF</button></div>' : '') +
+    '<label class="label" style="font-size:0.74rem;">Marks of each question</label><input type="text" class="input" style="margin:0 0 6px 0;" placeholder="e.g. 5x2, 2x10" value="' + escA(st.pdfPaperMarks || '') + '" oninput="ebPdfMarks(this.value)">' +
+    '<div id="eb-pdf-total" style="font-size:0.88rem;">' + (list.length ? '<b style="color:#fcd34d;">Total: ' + tot + ' marks</b> (' + list.length + ' questions: ' + list.join(' + ') + ')' : '<span style="color:var(--text-muted);">No marks typed yet.</span>') + '</div>' +
+  '</div>';
+}
+function ebPdfMarks(v) {
+  var st = examBuilderState; st.pdfPaperMarks = v;
+  var list = ebPdfMarksList(v), tot = list.reduce(function(a, b) { return a + b; }, 0), el = document.getElementById('eb-pdf-total');
+  if (el) el.innerHTML = list.length ? '<b style="color:#fcd34d;">Total: ' + tot + ' marks</b> (' + list.length + ' questions: ' + list.join(' + ') + ')' : '<span style="color:var(--text-muted);">No marks typed yet.</span>';
+}
+function ebPdfRemove() { var st = examBuilderState; st.pdfPaper = null; st.pdfPaperOff = true; renderExamBuilderModalBody(); }
+async function ebPdfPick(inp) {
+  var f = (inp.files || [])[0]; if (!f) return;
+  if (!(f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) { showToast('Please choose a PDF file.', 'error'); return; }
+  if (f.size > 10 * 1024 * 1024) { showToast('This PDF is larger than 10 MB. Make it smaller and try again.', 'error'); return; }
+  try {
+    var data = await readAsDataUrl(f);
+    if (data.indexOf('data:application/pdf') !== 0) data = 'data:application/pdf;base64,' + data.split(',')[1];
+    var L = await loadPdfLib(), doc = await L.PDFDocument.load(Uint8Array.from(atob(data.split(',')[1]), function(c) { return c.charCodeAt(0); }), { ignoreEncryption: true });
+    var st = examBuilderState; st.pdfPaper = { data: data, name: f.name, pages: doc.getPageCount() }; st.pdfPaperOff = false;
+    renderExamBuilderModalBody();
+    showToast('📎 ' + f.name + ' — ' + st.pdfPaper.pages + ' page(s). Now type the marks of each question.', 'success');
+  } catch (e) { showToast('Could not read this PDF.', 'error'); }
+}
 function openExamBuilderModal(testId, mode) {
   var existing = testId ? DB.get(K.T).find(function(t) { return t.id === testId; }) : null;
   var mf = modeFolders();
@@ -14499,6 +14564,8 @@ function openExamBuilderModal(testId, mode) {
   st.qMarks = {};
   if (existing) (existing.questions || []).forEach(function(q) { if (q.id && Number(q.marks) > 0 && (existing.examFormatMode === 'Subjective' || Number(q.marks) !== Number(existing.defaultMarksPerQ || 2)) && !(existing.examFormatMode === 'AS_IS' && q.qType === 'Subjective' && Number(q.marks) === Number(existing.subjMarks || 4))) st.qMarks[q.id] = Number(q.marks); });
   st.pickOpen = false; st.plan = {}; st.planExtraN = 0; st.planExtraM = 0; st.planMcq = 0; st.qMcq = {};
+  st.pdfPaper = null; st.pdfPaperOff = false; st.pdfPaperHas = !!(existing && existing.hasPaperPdf); st.pdfPaperPages = existing ? Number(existing.paperPdfPages || 0) : 0;
+  st.pdfPaperMarks = existing && existing.hasPaperPdf ? (existing.questions || []).map(function(q) { return q.marks; }).join(', ') : '';
   if (existing) (existing.questions || []).forEach(function(q) { if (q.id && q.paperMcq) st.qMcq[q.id] = true; });
   onlyPickInit('exam', existing && existing.onlyFor, renderExamBuilderModalBody);
   renderExamBuilderModalBody();
@@ -14847,7 +14914,7 @@ function renderExamBuilderModalBody() {
 
     '<label class="label">② Chapters &amp; topics (tick the whole chapter, or open it ▸ and tick single topics — nothing ticked = all chapters)</label>' +
     chips +
-    picker + orderBox + (st.examFormatMode === 'Subjective' && st.repick !== false ? ebPlanHtml(st) : '') +
+    picker + orderBox + (st.examFormatMode === 'Subjective' ? ebPdfPaperHtml(st) : '') + (st.examFormatMode === 'Subjective' && st.repick !== false && !ebPdfOn(st) ? ebPlanHtml(st) : '') +
 
     '<div class="grid-2">' +
       '<div><label class="label">③ Exam format</label><div style="display:flex; gap:6px; flex-wrap:wrap;">' + (jeeMode ? '<span class="badge badge-mcq" style="padding:8px 12px;">🔘 MCQ only (JEE)</span>' : modeBtn('MCQ', '🔘 MCQ') + modeBtn('Subjective', '✍️ Subjective') + modeBtn('AS_IS', '📋 Mixed')) + '</div></div>' +
@@ -14913,16 +14980,25 @@ function saveExamFromBuilder() {
     if (N < 1) { showToast('Enter how many Easy / Medium / Hard questions you want.', 'error'); return; }
   }
   var selected;
+  var newTestId = st.editingTestId || ('test_' + Date.now());
+  var pdfList = ebPdfMarksList(st.pdfPaperMarks), pdfMode = st.examFormatMode === 'Subjective' && ebPdfOn(st);
+  if (pdfMode && !pdfList.length) { showToast('Type the marks of each question of the PDF paper, e.g. 5x2, 2x10.', 'error'); return; }
   // ✍️ a written paper is made only from picked questions (each with its own marks): nothing picked yet → the plan is used
-  if (st.examFormatMode === 'Subjective' && !Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; }) && !(st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length)) {
+  if (!pdfMode && st.examFormatMode === 'Subjective' && !Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; }) && !(st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length)) {
     if (ebPlanTotals(st).q) ebPlanFill();
     if (!Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; })) { showToast('Add questions first: fill the 📐 plan and press “Pick the questions”, or tick questions by hand.', 'error'); return; }
   }
-  var picked = DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && (q.partition || 'Class 12') === st.targetClass; });
+  var picked = pdfMode ? [] : DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && (q.partition || 'Class 12') === st.targetClass; });
   // 🗂 in the order the teacher arranged (Q1, Q2 …)
   var pickPos = {}; ebPickSeq(st).forEach(function(id, i) { pickPos[id] = i; });
   picked.sort(function(a, b) { return pickPos[a.id] - pickPos[b.id]; });
-  if (picked.length) {
+  if (pdfMode) {
+    // the paper is the PDF: one placeholder per question, with its own marks
+    N = pdfList.length;
+    selected = pdfList.map(function(m, i) {
+      return { id: 'pq_' + newTestId + '_' + (i + 1), text: 'Question ' + (i + 1) + ' — see the question paper PDF', qType: 'Subjective', marks: m, difficulty: 'Medium', partition: st.targetClass, answerText: '', explanation: '' };
+    });
+  } else if (picked.length) {
     // exactly the questions the teacher ticked
     N = picked.length;
     selected = picked.map(function(q) {
@@ -15003,7 +15079,7 @@ function saveExamFromBuilder() {
   (selected || []).forEach(function(c) { if (c.qType !== 'Subjective' && hasOptions(c)) mcqStemApply(c); });
   var tests = DB.get(K.T);
   var testObj = {
-    id: st.editingTestId || ('test_' + Date.now()),
+    id: newTestId,
     title: st.title.trim(),
     targetBatch: st.targetClass,
     jeeEnrolledOnly: isJeeFolder(st.targetClass) ? true : undefined,
@@ -15030,6 +15106,8 @@ function saveExamFromBuilder() {
     startAtMs: startMs, endAtMs: endMs,
     sheetMinutes: st.examFormatMode === 'Subjective' ? Math.max(15, Number(st.sheetMinutes || 0)) : Number(st.sheetMinutes || 0),
     createdAt: Date.now(),
+    hasPaperPdf: pdfMode ? true : undefined,
+    paperPdfPages: pdfMode ? (st.pdfPaper ? st.pdfPaper.pages : st.pdfPaperPages) : undefined,
     questions: selected
   };
   // 👤 only for some students
@@ -15042,6 +15120,7 @@ function saveExamFromBuilder() {
   if (idx !== -1) { testObj.createdAt = tests[idx].createdAt || testObj.createdAt; tests[idx] = testObj; }
   else tests.unshift(testObj);
   DB.set(K.T, tests);
+  if (pdfMode && st.pdfPaper) FBAPI.hwQuestionSave('exq_' + testObj.id, st.pdfPaper.data).then(function() { showToast('📎 The question paper PDF is saved.', 'success'); }).catch(function() { showToast('⚠️ The question paper PDF could not be saved — open the exam again and upload it once more.', 'error'); });
   pushExam(testObj, idx === -1);     // 🔔 "new exam" now + "LIVE now" at the opening time
   if (picked.length) qbSel = {};
   closeModal();
@@ -21048,6 +21127,7 @@ async function checkOneSheet(sub, test, fileData) {
     'Also list the main mistakes you noticed and give short, kind suggestions to improve. Write the comments in simple English, speaking to the student.\n' +
     'Return ONLY JSON: {"questions":[{"qNo":1,"awarded":0,"comment":"...","page":1,"box":[0,0,0,0],"area":[0,0,0,0]}],"errors":[],"mistakes":["..."],"suggestions":["..."],"summary":"2 sentences"}\n\nQUESTIONS:\n' + JSON.stringify(items);
   var parts = [];
+  if (test && test.hasPaperPdf) { try { var qq = await FBAPI.hwQuestionGet('exq_' + test.id); if (qq) parts.push({ inline_data: { mime_type: 'application/pdf', data: String(qq).split(',').pop() } }); prompt = 'The FIRST attached file is the QUESTION PAPER (the questions are not typed below); the next file(s) are the student\'s handwriting.\n' + prompt; } catch (e) {} }
   if (fileData.pdf) parts.push({ inline_data: { mime_type: 'application/pdf', data: fileData.pdf.split(',')[1] } });
   else (fileData.pages || []).forEach(function(p) { parts.push({ inline_data: { mime_type: 'image/jpeg', data: p.split(',')[1] } }); });
   var txt = await callGeminiAI(prompt, 'You mark mathematics answer sheets.', null, parts);
@@ -21057,7 +21137,7 @@ async function checkOneSheet(sub, test, fileData) {
 
 // ---- ✍️ marks written ON the student's pages ----
 // how marks are given (the same words for every checker)
-var EXAM_MARK_RULE = 'MARKING (follow strictly): marks of a question = its full marks × the part of the solution that is correct, rounded to the nearest half mark. Fully correct = full marks; about 70% correct = 70% of the marks; half correct = 50% of the marks (2-mark question → 1, 3-mark → 1.5, 5-mark → 2.5); wholly wrong, blank or a wrong method = 0. Check the WHOLE sheet, every question, one after another.';
+var EXAM_MARK_RULE = 'MARKING (follow strictly): marks of a question = its full marks × the part of the solution that is correct, rounded to the nearest half mark. Fully correct = full marks; about 70% correct = 70% of the marks; half correct = 50% of the marks (2-mark question → 1, 3-mark → 1.5, 5-mark → 2.5); wholly wrong, blank or a wrong method = 0. Every mistake (wrong step, sign slip, missing reason / unit, wrong final answer) also costs marks — the marks given must equal the correct part. Check the WHOLE sheet, every question, one after another.';
 function examHalfMarks(x, max) { return Math.max(0, Math.min(Number(max) || 0, Math.round((Number(x) || 0) * 2) / 2)); }
 function examBox(a) {
   if (!Array.isArray(a) || a.length !== 4) return null;
@@ -21065,11 +21145,12 @@ function examBox(a) {
   return b[2] > b[0] && b[3] > b[1] ? b : null;
 }
 // pdfPage counts the cover page of the file as 1 → the handwritten page is one less
-function examPageOf(q) {
-  var pp = Number(q.pdfPage || q.pdf_page || 0);
-  return pp > 1 ? Math.round(pp - 1) : (Number(q.page) > 0 ? Math.round(Number(q.page)) : 0);
+function examPdfOffset(t) { return 1 + (t && t.hasPaperPdf ? Number(t.paperPdfPages || 0) : 0); }
+function examPageOf(q, off) {
+  var pp = Number(q.pdfPage || q.pdf_page || 0), o = off || 1;
+  return pp > o ? Math.round(pp - o) : (Number(q.page) > 0 ? Math.round(Number(q.page)) : 0);
 }
-function examPos(q) { return { page: examPageOf(q), box: examBox(q.box || q.box_2d), area: examBox(q.area) }; }
+function examPos(q, off) { return { page: examPageOf(q, off), box: examBox(q.box || q.box_2d), area: examBox(q.area) }; }
 function applySheetReport(sub, rep) {
   var byNo = {}, was = {}, qm = [];
   ((sub.sheetReport || {}).qmarks || []).forEach(function(m) { was[m.qNo] = m; });
@@ -21159,6 +21240,7 @@ async function examDownloadZip(testId) {
   try {
     var JSZip = await loadScriptOnce('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', 'JSZip');
     var zip = new JSZip(), failed = 0;
+    examDownloadZip.qpdf = undefined;
     for (var i = 0; i < batch.length; i++) {
       setSt('Downloading ' + (i + 1) + ' of ' + batch.length + '…');
       try {
@@ -21169,7 +21251,8 @@ async function examDownloadZip(testId) {
           var eu = DB.get(K.U).find(function(x) { return x.id === batch[i].studentId; }) || {};
           var tq = DB.get(K.T).find(function(x) { return x.id === testId; }) || {};
           var qtxt = (batch[i].evaluations || []).filter(function(e) { return e.format === 'Subjective'; }).map(function(e) { return 'Q' + e.qNo + ' (' + e.marks + ' marks): ' + plainText(e.questionText || ''); }).join('\n');
-          try { pdf = await withCoverPdf(pdf, { kind: 'Exam answer sheet', name: eu.fullName || batch[i].studentName || batch[i].studentId, regNo: eu.regNo, phone: batch[i].studentId, cls: eu.studentClass || eu.batch || tq.targetBatch || '', title: tq.title || '', when: batch[i].submittedAt || '', questions: qtxt }, ''); } catch (e) {}
+          if (tq.hasPaperPdf && examDownloadZip.qpdf === undefined) { try { var qq = await FBAPI.hwQuestionGet('exq_' + tq.id); examDownloadZip.qpdf = qq ? (String(qq).indexOf('data:') !== 0 ? 'data:application/pdf;base64,' + qq : qq) : ''; } catch (e) { examDownloadZip.qpdf = ''; } }
+          try { pdf = await withCoverPdf(pdf, { kind: 'Exam answer sheet', name: eu.fullName || batch[i].studentName || batch[i].studentId, regNo: eu.regNo, phone: batch[i].studentId, cls: eu.studentClass || eu.batch || tq.targetBatch || '', title: tq.title || '', when: batch[i].submittedAt || '', questions: qtxt }, tq.hasPaperPdf ? (examDownloadZip.qpdf || '') : ''); } catch (e) {}
         }
         if (pdf) zip.file(examSheetName(batch[i]), pdf.split(',')[1], { base64: true }); else failed++;
       } catch (e) { failed++; }
@@ -21201,7 +21284,8 @@ function examCopyPrompt(testId) {
     'You are an experienced, kind mathematics examiner working for ' + cfg.sirName + ' at "A Complete Solution of Mathematics" (ACSM).\n' +
     'I am attaching ' + batch.length + ' PDF file(s): handwritten answer sheets of a subjective test. Each file name starts with the student\'s number (studentId).\n\n' +
     'TEST: ' + (test.title || '') + '\nCLASS: ' + (test.targetBatch || '') + '\n' +
-    'Each student may have DIFFERENT questions — use the list for that student. The student wrote the question numbers (Q1, Q2 …) in the notebook. The first page of every file shows the student\'s name, ACSM ID and their questions.\n\n' +
+    'Each student may have DIFFERENT questions — use the list for that student. The student wrote the question numbers (Q1, Q2 …) in the notebook. The first page of every file shows the student\'s name, ACSM ID and their questions.\n' +
+    (test.hasPaperPdf ? 'The QUESTIONS are in the question-paper PDF pages that follow the first page of each file (there are no typed questions or model answers): read them from there, solve them yourself, and check the handwriting that comes after the question paper. "pdfPage" counts EVERY page of the file, the first page being 1.\n' : '') + '\n' +
     (examAllMode[testId] ? 'This is a RE-CHECK: check every sheet again from the beginning, carefully and independently.\n\n' : '') +
     students + '\n\n' +
     'FOR EACH STUDENT:\n' +
@@ -21247,17 +21331,17 @@ function examCheckJson(testId) {
     var p = cleanPhone(it.studentId || it.id || it.phone || '');
     var s = byStu[p];
     if (!s) { unknown.push(p || '?'); return; }
-    var maxBy = {};
+    var maxBy = {}, off = examPdfOffset(DB.get(K.T).find(function(x) { return x.id === testId; }));
     (s.evaluations || []).forEach(function(e) { if (e.format === 'Subjective') maxBy[e.qNo] = Number(e.marks); });
     var qs = (Array.isArray(it.questions) ? it.questions : []).map(function(q) {
       var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, ''));
-      var pos = examPos(q);
+      var pos = examPos(q, off);
       return { qNo: no, awarded: examHalfMarks(q.awarded || q.marks, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
     }).filter(function(q) { return maxBy[q.qNo] !== undefined; });
     var total = qs.reduce(function(a, q) { return a + q.awarded; }, 0);
     // the detailed report (overall, question table, E1 E2 … boxes, general feedback)
     var det = fbNormDetail(it);
-    det.errors.forEach(function(e) { if (e.pdfPage > 1) e.page = e.pdfPage - 1; });
+    det.errors.forEach(function(e) { if (e.pdfPage > off) e.page = e.pdfPage - off; });
     if (!det.qtable.length) det.qtable = qs.map(function(q) { return { q: 'Q' + q.qNo, verdict: fbVerdictOf(q.verdict, q.awarded, maxBy[q.qNo]), note: q.note || (q.awarded + ' / ' + maxBy[q.qNo]) }; });
     examPreview.push({ subId: s.id, name: s.studentName, max: s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit }) });
   });
@@ -21327,7 +21411,45 @@ async function examFeedbackPdf(subId) {
 
 // ---- 📄 the checked copy of a written exam: front page (name, ID, total, grade, feedback) + the marked pages ----
 function examMarkText(n) { n = Number(n) || 0; var w = Math.floor(n); return n - w >= 0.5 ? (w ? w : '') + '½' : String(w); }
-function examCoverCanvas(s, u, t, rep) {
+// the institution's seal (drawn: ring text, the logo in the middle) — put on the front page and the thank-you page
+async function examSealCanvas(size, tilt) {
+  var c = document.createElement('canvas'); c.width = c.height = size;
+  var g = c.getContext('2d'), R = size / 2, ink = '#1e40af', FONT = '"Segoe UI", Arial, sans-serif';
+  g.translate(R, R); g.rotate((tilt === undefined ? -12 : tilt) * Math.PI / 180);
+  g.globalAlpha = 0.9; g.strokeStyle = ink; g.fillStyle = ink; g.textAlign = 'center';
+  g.lineWidth = size * 0.03; g.beginPath(); g.arc(0, 0, R * 0.95, 0, Math.PI * 2); g.stroke();
+  g.lineWidth = size * 0.012; g.beginPath(); g.arc(0, 0, R * 0.88, 0, Math.PI * 2); g.stroke();
+  g.beginPath(); g.arc(0, 0, R * 0.6, 0, Math.PI * 2); g.stroke();
+  var arc = function(text, r, top) {
+    var fs = size * 0.072; g.font = 'bold ' + fs + 'px ' + FONT;
+    var per = (fs * 0.66) / r, n = text.length, spread = per * (n - 1);
+    for (var i = 0; i < n; i++) {
+      var a = top ? -Math.PI / 2 - spread / 2 + i * per : Math.PI / 2 + spread / 2 - i * per;
+      g.save(); g.rotate(top ? a + Math.PI / 2 : a - Math.PI / 2); g.fillText(text.charAt(i), 0, top ? -r : r); g.restore();
+    }
+  };
+  arc('A COMPLETE SOLUTION OF MATHEMATICS', R * 0.7, true);
+  arc('ACSM  •  CHECKED', R * 0.83, false);
+  g.font = 'bold ' + size * 0.07 + 'px ' + FONT; g.fillText('★', -R * 0.76, size * 0.025); g.fillText('★', R * 0.76, size * 0.025);
+  var drawn = false;
+  try {
+    var img = await new Promise(function(res) { var im = new Image(); im.onload = function() { res(im); }; im.onerror = function() { res(null); }; im.src = Store.get(LOGO_KEY) || FALLBACK_LOGO; });
+    if (img) { g.save(); g.beginPath(); g.arc(0, 0, R * 0.55, 0, Math.PI * 2); g.clip(); g.globalAlpha = 0.92; g.drawImage(img, -R * 0.55, -R * 0.55, R * 1.1, R * 1.1); g.restore(); drawn = true; }
+  } catch (e) {}
+  if (!drawn) { g.font = 'bold ' + size * 0.16 + 'px ' + FONT; g.fillText('ACSM', 0, size * 0.05); }
+  return c;
+}
+// the words for the student (front page and thank-you page)
+function examFeedbackLines(s, rep, u, closing) {
+  var pct = s.maxScore > 0 ? Math.round(s.score / s.maxScore * 100) : 0, gr = hwGrade(pct), c = stuAiCfg();
+  var first = String(u.fullName || s.studentName || 'Student').split(/\s+/)[0];
+  var lines = closing
+    ? ['Thank you, ' + first + '!', 'You scored ' + examMarkText(s.score) + ' out of ' + examMarkText(s.maxScore) + ' (' + gr.label.replace(/^\S+\s/, '') + ').', EXAM_GRADE_NOTE[gr.key], 'Read the marks and the circled mistakes on your pages, correct them, and do even better in the next test. I am always with you.', '— ' + c.sirName + ', A Complete Solution of Mathematics']
+    : ['Dear ' + first + ',', c.sirName + ' has checked your answer sheet. You scored ' + examMarkText(s.score) + ' out of ' + examMarkText(s.maxScore) + '.', EXAM_GRADE_NOTE[gr.key], 'The ✔ and ✗ on your pages show what is right and what is wrong; the red rings show where you made a mistake. Correct them, practise again, and do even better next time.'];
+  if (rep.summary) lines.splice(closing ? 3 : 3, 0, 'Remark: ' + rep.summary);
+  return lines;
+}
+async function examCoverCanvas(s, u, t, rep) {
   var W = 1240, H = 1754, c = document.createElement('canvas'); c.width = W; c.height = H;
   var g = c.getContext('2d'), FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", sans-serif';
   var font = function(size, bold) { g.font = (bold ? 'bold ' : '') + size + 'px ' + FONT; };
@@ -21342,43 +21464,105 @@ function examCoverCanvas(s, u, t, rep) {
     g.fillStyle = '#111827'; font(27, true); g.fillText(String(r[1] || '').slice(0, 62), 330, y - 2);
     y += 54;
   });
-  // the total and the grade, big
+  // the total OUT OF the full marks, the grade, and the seal stamped on it
   var pct = s.maxScore > 0 ? Math.round(s.score / s.maxScore * 100) : 0, gr = hwGrade(pct);
   y += 6;
-  g.strokeStyle = '#dc2626'; g.lineWidth = 6; g.strokeRect(70, y, W - 140, 170);
+  g.strokeStyle = '#dc2626'; g.lineWidth = 6; g.strokeRect(70, y, W - 140, 250);
   g.fillStyle = '#6b7280'; font(28, true); g.fillText('TOTAL MARKS', 100, y + 45);
-  g.fillStyle = '#dc2626'; font(84, true); g.fillText(examMarkText(s.score) + ' / ' + examMarkText(s.maxScore), 100, y + 138);
-  g.fillStyle = gr.color; font(58, true); g.textAlign = 'right'; g.fillText(gr.label, W - 100, y + 105); g.textAlign = 'left';
-  y += 225;
+  g.fillStyle = '#dc2626'; font(96, true); g.fillText(examMarkText(s.score) + ' / ' + examMarkText(s.maxScore), 100, y + 150);
+  g.fillStyle = gr.color; font(46, true); g.fillText(gr.label + '  •  ' + pct + '%', 100, y + 220);
+  var seal = await examSealCanvas(250, -12); g.drawImage(seal, W - 70 - 300, y - 8);
+  y += 300;
   // marks of every question
   var qm = rep.qmarks && rep.qmarks.length ? rep.qmarks : (s.evaluations || []).map(function(e) { return { qNo: e.qNo, aw: e.awarded, max: e.marks }; });
   g.fillStyle = '#1e3a8a'; font(32, true); g.fillText('Marks question by question', 70, y); y += 18;
-  var cols = 6, cw = (W - 140) / cols, rows = Math.ceil(qm.length / cols), ch = Math.min(86, Math.max(52, 430 / Math.max(1, rows)));
+  var cols = 6, cw = (W - 140) / cols, rows = Math.ceil(qm.length / cols), ch = Math.min(80, Math.max(48, 380 / Math.max(1, rows)));
   qm.forEach(function(m, i) {
     var x = 70 + (i % cols) * cw, yy = y + Math.floor(i / cols) * ch, full = Number(m.aw) >= Number(m.max);
     g.strokeStyle = '#cbd5e1'; g.lineWidth = 2; g.strokeRect(x, yy, cw, ch);
-    g.fillStyle = '#6b7280'; font(22); g.fillText('Q' + m.qNo, x + 12, yy + ch / 2 + 8);
+    g.fillStyle = '#6b7280'; font(22); g.textAlign = 'left'; g.fillText('Q' + m.qNo, x + 12, yy + ch / 2 + 8);
     g.fillStyle = full ? '#15803d' : (Number(m.aw) > 0 ? '#b45309' : '#b91c1c'); font(28, true); g.textAlign = 'right';
     g.fillText(examMarkText(m.aw) + ' / ' + examMarkText(m.max), x + cw - 12, yy + ch / 2 + 10); g.textAlign = 'left';
   });
-  y += rows * ch + 60;
-  // the feedback portion
+  y += rows * ch + 56;
+  // the feedback
   g.fillStyle = '#1e3a8a'; font(32, true); g.fillText('Feedback', 70, y); y += 12;
-  var para = function(text, color, bold) {
-    font(27, bold); g.fillStyle = color;
+  examParas(g, W, H, y, examFeedbackLines(s, rep, u, false), gr.color);
+  return c;
+}
+// paragraphs wrapped on a canvas (maths made readable)
+function examParas(g, W, H, y, lines, accent) {
+  var FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", sans-serif';
+  lines.forEach(function(text, li) {
+    g.font = (li === 0 || li === 2 ? 'bold ' : '') + '28px ' + FONT; g.fillStyle = li === 2 ? accent : '#111827';
     var line = '';
     texToReadable(text).split(/\s+/).forEach(function(wd) {
       var tst = line ? line + ' ' + wd : wd;
-      if (g.measureText(tst).width > W - 160 && line) { if (y < H - 70) { y += 38; g.fillText(line, 80, y); } line = wd; } else line = tst;
+      if (g.measureText(tst).width > W - 160 && line) { if (y < H - 60) { y += 40; g.fillText(line, 80, y); } line = wd; } else line = tst;
     });
-    if (line && y < H - 70) { y += 38; g.fillText(line, 80, y); }
-  };
-  para(EXAM_GRADE_NOTE[gr.key], gr.color, true);
-  if (rep.summary) para('Remark: ' + rep.summary, '#111827');
-  if (rep.overall) para(rep.overall, '#374151');
+    if (line && y < H - 60) { y += 40; g.fillText(line, 80, y); }
+    y += 10;
+  });
+  return y;
+}
+// the last page: thank you, the score again, the seal and a kind word
+async function examThanksCanvas(s, u, t, rep) {
+  var W = 1240, H = 1754, c = document.createElement('canvas'); c.width = W; c.height = H;
+  var g = c.getContext('2d'), FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", sans-serif';
+  var pct = s.maxScore > 0 ? Math.round(s.score / s.maxScore * 100) : 0, gr = hwGrade(pct);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#f59e0b'; g.fillRect(0, 0, W, 16); g.fillRect(0, H - 16, W, 16);
+  g.textAlign = 'center';
+  g.fillStyle = '#111827'; g.font = 'bold 44px ' + FONT; g.fillText('A Complete Solution of Mathematics', W / 2, 120);
+  g.fillStyle = '#9a3412'; g.font = 'bold 84px ' + FONT; g.fillText('Thank you!', W / 2, 300);
+  g.fillStyle = '#6b7280'; g.font = '30px ' + FONT; g.fillText(String(u.fullName || s.studentName || '') + (u.regNo ? '  •  ' + u.regNo : '') + '  •  ' + (s.testTitle || t.title || ''), W / 2, 370);
+  g.fillStyle = '#6b7280'; g.font = 'bold 30px ' + FONT; g.fillText('YOUR SCORE', W / 2, 480);
+  g.fillStyle = '#dc2626'; g.font = 'bold 150px ' + FONT; g.fillText(examMarkText(s.score) + ' / ' + examMarkText(s.maxScore), W / 2, 630);
+  g.fillStyle = gr.color; g.font = 'bold 62px ' + FONT; g.fillText(gr.label + '  •  ' + pct + '%', W / 2, 730);
+  var seal = await examSealCanvas(420, -10); g.drawImage(seal, W / 2 - 210, 790);
+  g.textAlign = 'left';
+  examParas(g, W, H, 1250, examFeedbackLines(s, rep, u, true), gr.color);
   return c;
 }
-// the whole checked copy as PDF bytes (the teacher's device, or the student's when the sheet can be read)
+// the student's own questions as pages (typed papers; a PDF paper is added as it is)
+async function examQuestionCanvases(s, t) {
+  var h2c;
+  try { h2c = await withTimeout(loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas'), 20000); } catch (x) { return []; }
+  if (typeof h2c !== 'function') h2c = window.html2canvas;
+  if (typeof h2c !== 'function') return [];
+  var evs = (s.evaluations || []).filter(function(e) { return e.format === 'Subjective'; });
+  var host = document.createElement('div');
+  host.style.cssText = 'position:fixed; left:-14000px; top:0; pointer-events:none;';
+  document.body.appendChild(host);
+  var blocks = [];
+  try {
+    var FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", Arial, sans-serif';
+    var make = async function(html) {
+      var d = document.createElement('div');
+      d.style.cssText = 'width:794px; box-sizing:border-box; padding:8px 6px; background:#fff; color:#111; font-family:' + FONT + '; font-size:17px; line-height:1.75;';
+      d.innerHTML = html; host.appendChild(d); renderMath(d);
+      try { if (document.fonts && document.fonts.ready) await document.fonts.ready; } catch (x) {}
+      blocks.push(await withTimeout(h2c(d, { backgroundColor: '#ffffff', scale: 2, logging: false, useCORS: true }), 20000));
+    };
+    await make('<div style="font-size:24px; font-weight:800; border-bottom:3px solid #f59e0b; padding-bottom:4px;">' + esc(s.testTitle || t.title || 'Question paper') + ' — Question paper</div>' +
+      '<div style="color:#475569; font-size:15px;">Full marks: ' + examMarkText(s.maxScore) + ' &nbsp;•&nbsp; Questions: ' + evs.length + '</div>');
+    for (var i = 0; i < evs.length; i++) {
+      var e = evs[i], img = '';
+      if (e.hasImage && e.qid && window.FBAPI) { try { var im = qImgCache[e.qid] || await FBAPI.qImageGet(e.qid); if (im) img = '<div><img src="' + im + '" style="max-width:60%; max-height:260px; margin-top:6px;"></div>'; } catch (x) {} }
+      await make('<div style="display:flex; justify-content:space-between; gap:12px;"><div style="flex:1;"><b>Q' + e.qNo + '.</b> ' + mxa(e.questionText || '') + img + '</div><div style="font-weight:700; color:#334155;">[' + examMarkText(e.marks) + ']</div></div>');
+    }
+  } catch (err) { /* what was drawn so far is used */ }
+  finally { host.remove(); }
+  // the blocks on A4 pages (a question is never cut in the middle)
+  var W = 1240, H = 1754, M = 60, pages = [], cv = null, g = null, y = 0, k = (W - 2 * M) / 794;
+  blocks.forEach(function(b) {
+    var h = b.height / 2 * k;
+    if (!cv || y + h > H - M) { cv = document.createElement('canvas'); cv.width = W; cv.height = H; g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); pages.push(cv); y = M; }
+    g.drawImage(b, M, y, W - 2 * M, h); y += h + 8;
+  });
+  return pages;
+}
+// the whole checked copy as PDF bytes: front page → question paper → the marked handwriting → thank-you page
 async function examCheckedBytes(s) {
   var rep = s.sheetReport;
   var f = await FBAPI.sheetFile(s.testId + '_' + s.studentId);
@@ -21388,11 +21572,26 @@ async function examCheckedBytes(s) {
   var t = DB.get(K.T).find(function(x) { return x.id === s.testId; }) || {};
   var marked = await hwBuildCheckedPdf(data, rep.errors, [], rep.qmarks);
   var L = await loadPdfLib(), out = await L.PDFDocument.create();
-  var jp = examCoverCanvas(s, u, t, rep).toDataURL('image/jpeg', 0.88);
-  var img = await out.embedJpg(Uint8Array.from(atob(jp.split(',')[1]), function(ch) { return ch.charCodeAt(0); }));
-  out.addPage([595, 842]).drawImage(img, { x: 0, y: 0, width: 595, height: 842 });
+  var bytesOf = function(d) { return Uint8Array.from(atob(String(d).split(',')[1] || ''), function(ch) { return ch.charCodeAt(0); }); };
+  var addCanvas = async function(cvs) {
+    var jp = cvs.toDataURL('image/jpeg', 0.88);
+    var im = await out.embedJpg(bytesOf(jp));
+    out.addPage([595, 842]).drawImage(im, { x: 0, y: 0, width: 595, height: 842 });
+  };
+  await addCanvas(await examCoverCanvas(s, u, t, rep));
+  // the question paper
+  var qDone = false;
+  if (t.hasPaperPdf) {
+    try {
+      var qp = await FBAPI.hwQuestionGet('exq_' + t.id);
+      if (qp && String(qp).indexOf('data:') !== 0) qp = 'data:application/pdf;base64,' + qp;
+      if (qp) { var qs = await L.PDFDocument.load(bytesOf(qp), { ignoreEncryption: true }); (await out.copyPages(qs, qs.getPageIndices())).forEach(function(pg) { out.addPage(pg); }); qDone = true; }
+    } catch (e) {}
+  }
+  if (!qDone) { try { var qc = await examQuestionCanvases(s, t); for (var i = 0; i < qc.length; i++) await addCanvas(qc[i]); } catch (e) {} }
   var src = await L.PDFDocument.load(marked, { ignoreEncryption: true });
   (await out.copyPages(src, src.getPageIndices())).forEach(function(pg) { out.addPage(pg); });
+  await addCanvas(await examThanksCanvas(s, u, t, rep));
   return await out.save({ useObjectStreams: true });
 }
 // after a check: the copy is made and kept in the Drive, so the student gets it at once

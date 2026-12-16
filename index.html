@@ -3969,7 +3969,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261216230244';
+var APP_BUILD = '20261216231152';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -20380,14 +20380,15 @@ async function gradeExamAnswers(t, qs, answers) {
   return { evaluations: evaluations, totalScore: Math.max(0, totalScore), maxScore: maxScore };
 }
 
-async function createSubmissionFromAttempt(t, qs, answers, reason, meta) {
+async function createSubmissionFromAttempt(t, qs, answers, reason, meta, stu) {
   var graded = await gradeExamAnswers(t, qs, answers);
+  var who = stu || currentUser;
   var sub = {
     id: 'sub_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
     testId: t.id, testTitle: t.title,
-    studentId: currentUser ? currentUser.id : '',
-    studentName: currentUser ? currentUser.fullName : 'Student',
-    studentClass: currentUser ? (currentUser.studentClass || currentUser.batch || 'Class 12') : 'Class 12',
+    studentId: who ? who.id : '',
+    studentName: who ? who.fullName : 'Student',
+    studentClass: who ? (who.studentClass || who.batch || 'Class 12') : 'Class 12',
     score: graded.totalScore, maxScore: graded.maxScore,
     submittedAt: new Date().toLocaleString(), submittedAtMs: Date.now(),
     evaluations: graded.evaluations,
@@ -21031,12 +21032,69 @@ function openSheetUpload(subId) {
   if (!sub) return;
   openPdfPicker('Answer sheet — ' + (sub.testTitle || 'exam'), SHEET_MAX_MB, function(data, name, pages) { return uploadSheetData(sub, data, name, pages); });
 }
-async function uploadSheetData(sub, data, name, pages) {
-  var id = sub.testId + '_' + currentUser.id;
+// the PDF may be in the class's Google Drive (meta.fileId) or in the portal: this gives {pdf} either way
+async function sheetFileAny(id) {
+  var meta = null; try { meta = await FBAPI.sheetGet(id); } catch (e) {}
+  if (meta && meta.fileId) {
+    var d = driveById(meta.driveId);
+    if (!d) throw new Error('This Drive is no longer in ☁️ Drive Storage.');
+    return { pdf: await driveGet(d, meta.fileId, true), pages: [] };
+  }
+  return await FBAPI.sheetFile(id);
+}
+async function sheetStore(sub, stu, data, name, pages, byTeacher) {
   var tt = DB.get(K.T).find(function(x) { return x.id === sub.testId; }), fresh = DB.get(K.S).find(function(x) { return x.id === sub.id; }) || sub;
-  var meta = { id: id, testId: sub.testId, studentId: currentUser.id, studentName: currentUser.fullName || '', kind: 'pdf', name: name, pages: pages || 0, uploadedAt: Date.now() };
-  if (tt && Date.now() > sheetDeadline(tt, fresh)) meta.late = true;        // after the upload time: the teacher sees "late"
-  await FBAPI.sheetSave(meta, { id: id, testId: sub.testId, studentId: currentUser.id, pdf: data, pages: [] });
+  var id = sub.testId + '_' + stu.id, cls = stu.studentClass || stu.batch || '';
+  var meta = { id: id, testId: sub.testId, studentId: stu.id, studentName: stu.fullName || '', kind: 'pdf', name: name, pages: pages || 0, uploadedAt: Date.now() };
+  if (byTeacher) meta.byTeacher = true;
+  else if (tt && Date.now() > sheetDeadline(tt, fresh)) meta.late = true;        // after the upload time: the teacher sees "late"
+  var drive = driveForClass(cls);
+  if (drive) {
+    try {
+      var up = await driveUpload(drive, 'homework', ['Exam sheets', cls || 'Class', (tt && tt.title) || sub.testId], stu.id + ' ' + (asciiOnly(stu.fullName || '').replace(/\s+/g, '_') || 'Student') + '.pdf', data);
+      if (!up || !up.id) throw new Error('drive');
+      meta.driveId = drive.id; meta.fileId = up.id; meta.fileUrl = up.url;
+      await FBAPI.sheetMetaSave(meta);
+      return meta;
+    } catch (e) {
+      // the Drive did not take it: the sheet is NOT lost — it goes into the portal instead
+      meta.driveFailed = String((e && (e.code || e.message)) || 'drive error').slice(0, 80);
+      delete meta.driveId; delete meta.fileId; delete meta.fileUrl;
+    }
+  }
+  await FBAPI.sheetSave(meta, { id: id, testId: sub.testId, studentId: stu.id, pdf: data, pages: [] });
+  return meta;
+}
+// 👩‍🏫 the teacher uploads the PDF for a student who sent it to the teacher (WhatsApp …) — also for a student with no submission yet
+var teacherSheetTarget = null;
+function teacherSheetPick(testId, studentId) {
+  if (!teacherOnly()) return;
+  teacherSheetTarget = { testId: testId, studentId: studentId };
+  var inp = document.getElementById('teacher-sheet-file');
+  if (!inp) { inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,.pdf'; inp.id = 'teacher-sheet-file'; inp.className = 'hidden'; inp.onchange = teacherSheetChosen; document.body.appendChild(inp); }
+  inp.value = ''; inp.click();
+}
+async function teacherSheetChosen(e) {
+  var f = (e.target.files || [])[0], tg = teacherSheetTarget; e.target.value = '';
+  if (!f || !tg) return;
+  if (!(f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) { showToast('Please choose a PDF file.', 'error'); return; }
+  if (f.size > SHEET_MAX_MB * 1024 * 1024) { showToast('This PDF is larger than ' + SHEET_MAX_MB + ' MB.', 'error'); return; }
+  var t = DB.get(K.T).find(function(x) { return x.id === tg.testId; }), stu = DB.get(K.U).find(function(x) { return x.id === tg.studentId; });
+  if (!t || !stu) return;
+  showToast('⏳ Uploading ' + f.name + ' for ' + (stu.fullName || stu.id) + '…', 'success');
+  try {
+    var data = await readAsDataUrl(f);
+    if (data.indexOf('data:application/pdf') !== 0) data = 'data:application/pdf;base64,' + data.split(',')[1];
+    var sub = DB.get(K.S).find(function(s) { return s.testId === tg.testId && s.studentId === tg.studentId; });
+    if (!sub) sub = await createSubmissionFromAttempt(t, prepareStudentPersonalizedQuestions(JSON.parse(JSON.stringify(t))), {}, 'teacher-upload', {}, stu);
+    var meta = await sheetStore(sub, stu, data, f.name, 0, true);
+    (sheetMetaByTest[tg.testId] = sheetMetaByTest[tg.testId] || {})[stu.id] = meta;
+    showToast('✅ The answer sheet of ' + (stu.fullName || stu.id) + ' is uploaded' + (meta.driveFailed ? ' (kept in the portal — the Drive did not answer)' : '') + '. You can check it now.', 'success');
+    if (currentAdminTab === 'results') renderAdminResultsContent(true);
+  } catch (err) { showToast('Could not upload — check the internet and try again.', 'error'); }
+}
+async function uploadSheetData(sub, data, name, pages) {
+  var meta = await sheetStore(sub, currentUser, data, name, pages, false);
   stuSheetCache[sub.id] = meta;
   if (cloud.role === 'student' && (studentTab === 'home' || studentTab === 'tests')) setTimeout(function() { renderStudentDashContent(true); }, 600);
   thankAfterUpload('Answer sheet', (DB.get(K.T).find(function(x) { return x.id === sub.testId; }) || {}).title || '');
@@ -21122,6 +21180,7 @@ function renderAdminResultsContent(fromLoad) {
         ((s.evaluations || []).some(function(e) { return e.format === 'Subjective'; }) ? '<button type="button" onclick="openManualMarks(\'' + escA(s.id) + '\')" class="btn btn-amber btn-xs">✍️ Give marks</button>' : '') +
         (meta ? '<button type="button" onclick="viewStudentSheet(\'' + escA(s.id) + '\')" class="btn btn-slate btn-xs">📎 Sheet</button>' : '') +
         (meta && s.sheetReport ? '<button type="button" onclick="examDownloadChecked(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs">📄 Checked copy</button>' : '') +
+        (subjective ? '<button type="button" onclick="teacherSheetPick(\'' + escA(s.testId) + '\', \'' + escA(s.studentId) + '\')" class="btn btn-purple btn-xs" title="The student sent you the PDF (WhatsApp …): upload it here for the student">📤 PDF for student</button>' : '') +
         (subjective ? '<button type="button" onclick="reopenSheetUpload(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs" title="Let the student upload the answer sheet again (48 hours) — the student gets a message">⏰ ' + (meta ? 'Allow re-upload' : 'Allow upload') + '</button>' : '') +
         '<button type="button" onclick="sendResultWA(\'' + escA(s.id) + '\')" class="btn btn-green btn-xs">📲</button>' +
         '<button type="button" id="rt-' + escA(s.id) + '" onclick="allowRetake(\'' + escA(s.id) + '\')" class="btn btn-red btn-xs">🔄 Retake</button>' +
@@ -21154,7 +21213,22 @@ function renderAdminResultsContent(fromLoad) {
         '<h3 style="margin:0;">📈 Results, Alerts &amp; Answer Sheets</h3>' +
         '<select class="select" style="margin:0; max-width:320px;" onchange="resultsTestFilter=this.value; renderAdminResultsContent()">' + testOpts + '</select>' +
       '</div></div>' + aiPanel +
-    '<div class="card"><div class="qb-table-wrap"><table class="qb-table"><thead><tr><th>Student</th><th>Exam</th><th>Score</th><th>Submitted</th>' + (subjective ? '<th>Answer sheet</th>' : '') + '<th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+    '<div class="card"><div class="qb-table-wrap"><table class="qb-table"><thead><tr><th>Student</th><th>Exam</th><th>Score</th><th>Submitted</th>' + (subjective ? '<th>Answer sheet</th>' : '') + '<th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + missingSheetsHtml(test, subs, subjective);
+}
+// students of a written exam who have NO submission at all (could not submit): the teacher can upload their PDF
+function missingSheetsHtml(test, subs, subjective) {
+  if (!test || !subjective || test.examFormatMode !== 'Subjective') return '';
+  var have = {}; subs.forEach(function(s) { have[s.studentId] = 1; });
+  var list = DB.get(K.U).filter(isActiveStu).filter(function(u) {
+    return !have[u.id] && sdAssignedTests(u, u.studentClass || u.batch || 'Class 12').some(function(x) { return x.id === test.id; });
+  }).sort(function(a, b) { return String(a.fullName).localeCompare(String(b.fullName)); });
+  if (!list.length) return '';
+  return '<div class="card" style="margin-top:12px; border:1px solid #8b5cf6;"><div style="font-weight:900; color:#c4b5fd; margin-bottom:4px;">📎 ' + list.length + ' student(s) with NO submission for this exam</div>' +
+    '<div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:8px;">If a student sent you the answer sheet PDF (WhatsApp …), upload it here — it is saved as the student\'s sheet and you can check it.</div>' +
+    list.map(function(u) {
+      return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid #1e293b;"><span><b>' + esc(u.fullName || u.id) + '</b> <span style="color:var(--text-muted); font-size:0.78rem;">' + esc(u.studentClass || u.batch || '') + ' • ' + esc(u.id) + '</span></span>' +
+        '<button type="button" class="btn btn-purple btn-xs" onclick="teacherSheetPick(\'' + escA(test.id) + '\', \'' + escA(u.id) + '\')">📤 Upload PDF for student</button></div>';
+    }).join('') + '</div>';
 }
 
 // 🤖 ONE place for the Gemini key: the students' chat assistant, the import answer check, copy checking … all use it
@@ -21314,7 +21388,7 @@ async function viewStudentSheet(subId) {
   var s = DB.get(K.S).find(function(x) { return x.id === subId; });
   if (!s) return;
   try {
-    var f = await FBAPI.sheetFile(s.testId + '_' + s.studentId);
+    var f = await sheetFileAny(s.testId + '_' + s.studentId);
     if (!f) { showToast('No sheet found.', 'error'); return; }
     if (f.pdf) previewDocData('Answer sheet — ' + s.studentName, 'application/pdf', f.pdf);
     else if (f.pages && f.pages.length) {
@@ -21459,7 +21533,7 @@ async function examDownloadZip(testId) {
     for (var i = 0; i < batch.length; i++) {
       setSt('Downloading ' + (i + 1) + ' of ' + batch.length + '…');
       try {
-        var f = await FBAPI.sheetFile(testId + '_' + batch[i].studentId);
+        var f = await sheetFileAny(testId + '_' + batch[i].studentId);
         var pdf = f && f.pdf ? f.pdf : (f && f.pages && f.pages.length ? await imagesToPdf(f.pages) : '');
         // 📄 first page: name, ACSM ID and THIS student's own questions
         if (pdf) {
@@ -21616,7 +21690,7 @@ async function examFeedbackPdf(subId) {
     '</div></section>';
   if (rep.errors && rep.errors.some(function(e) { return e.page && e.box; })) {
     try {
-      var f = await FBAPI.sheetFile(s.testId + '_' + s.studentId);
+      var f = await sheetFileAny(s.testId + '_' + s.studentId);
       var data = f && f.pdf ? f.pdf : (f && f.pages && f.pages.length ? f.pages : null);
       if (data) pages += await fbMarkedPagesHtml(data, rep.errors);
     } catch (e) {}
@@ -21780,7 +21854,7 @@ async function examQuestionCanvases(s, t) {
 // the whole checked copy as PDF bytes: front page → question paper → the marked handwriting → thank-you page
 async function examCheckedBytes(s) {
   var rep = s.sheetReport;
-  var f = await FBAPI.sheetFile(s.testId + '_' + s.studentId);
+  var f = await sheetFileAny(s.testId + '_' + s.studentId);
   var data = f && f.pdf ? f.pdf : (f && f.pages && f.pages.length ? f.pages : null);
   if (!data) throw new Error('no-sheet');
   var u = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || (currentUser && currentUser.id === s.studentId ? currentUser : {});
@@ -21927,7 +22001,7 @@ async function runSheetCheckAll(testId, recheck) {
   for (var i = 0; i < targets.length; i++) {
     setP('Checking ' + (i + 1) + ' of ' + targets.length + ' — ' + targets[i].studentName + '…');
     try {
-      var file = await FBAPI.sheetFile(testId + '_' + targets[i].studentId);
+      var file = await sheetFileAny(testId + '_' + targets[i].studentId);
       var rep = await checkOneSheet(targets[i], test, file);
       var subs = DB.get(K.S);
       var live = subs.find(function(x) { return x.id === targets[i].id; });
@@ -22973,6 +23047,7 @@ window.FBAPI = {
     await setDoc(doc(db, "answersheets", docId(meta.id)), JSON.parse(JSON.stringify(meta)));
     for (let i = parts.length; i < oldN; i++) { try { await deleteDoc(doc(db, "sheetfiles", docId(meta.id + "_p" + i))); } catch (e) {} }
   },
+  sheetMetaSave: function (meta) { return setDoc(doc(db, "answersheets", docId(meta.id)), JSON.parse(JSON.stringify(meta))); },
   sheetGet: async function (id) { const s = await getDoc(doc(db, "answersheets", docId(id))); return s.exists() ? s.data() : null; },
   sheetsForTest: async function (testId) {
     const snap = await getDocs(query(collection(db, "answersheets"), where("testId", "==", String(testId))));

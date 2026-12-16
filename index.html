@@ -2807,7 +2807,7 @@ window.onCloudReady = function() {
     if (!window._rankTimer) window._rankTimer = setInterval(publishRankers, 120000);
     // 🔒 miss lock: checked a little after opening, then every 10 minutes while the teacher's app is open
     setTimeout(function() { runMissCheck(true); }, 8000);
-    setTimeout(feeRemindRun, 25000); setTimeout(asmtRemindRun, 40000); setTimeout(wrongPdfRun, 48000); setTimeout(picnicAutoPush, 55000); if (!window._feeRTimer) window._feeRTimer = setInterval(function() { feeRemindRun(); asmtRemindRun(); wrongPdfRun(); picnicAutoPush(); updatePicnicBadge(); }, 1800000);   // 💳 fee reminder push (10th–15th)
+    setTimeout(feeRemindRun, 25000); setTimeout(asmtRemindRun, 40000); setTimeout(wrongPdfRun, 48000); setTimeout(examRefreshOldCopies, 75000); setTimeout(picnicAutoPush, 55000); if (!window._feeRTimer) window._feeRTimer = setInterval(function() { feeRemindRun(); asmtRemindRun(); wrongPdfRun(); examRefreshOldCopies(); picnicAutoPush(); updatePicnicBadge(); }, 1800000);   // 💳 fee reminder push (10th–15th)
     setTimeout(autoGalleryToDrive, 12000);   // ☁️ slideshow photos → Google Drive by themselves (when the Drive script allows it)
     setTimeout(shrinkGalleryInDb, 30000);    // 🪶 photos still in the database: made light (~45 KB)
     if (!window._missTimer) window._missTimer = setInterval(function() { runMissCheck(false); }, 600000);
@@ -3969,7 +3969,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261216231152';
+var APP_BUILD = '20261217000331';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -18431,7 +18431,7 @@ function pdfSafeText(s) {
   t = t.split('').map(function(ch) { return rep[ch] !== undefined ? rep[ch] : ch; }).join('');
   return t.replace(/[^\x20-\x7E\xA0-\xFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
 }
-async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks) {
+async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix) {
   var L = await loadPdfLib(), doc;
   if (Array.isArray(fileData)) {                        // a copy sent as photos: one PDF page per photo
     doc = await L.PDFDocument.create();
@@ -18587,6 +18587,11 @@ async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks) {
       N.p.drawImage(png, { x: mb2.x + bx, y: mb2.y + N.VH - by - bh, width: bw, height: bh });
     } catch (eN) {}
   }
+  // 🔄 pages that came sideways / upside down are turned upright AFTER the marks were drawn (the marks turn with the page)
+  if (rotFix) pages.forEach(function(pg, i) {
+    var a = Number(rotFix[i + 1] || 0); if (!a) return;
+    pg.setRotation(L.degrees((((pg.getRotation().angle + a) % 360) + 360) % 360));
+  });
   return await doc.save({ useObjectStreams: true });
 }
 // ✍️∑ the same note card, but the maths drawn by KaTeX (into a picture with html2canvas, like the feedback pages).
@@ -21179,6 +21184,7 @@ function renderAdminResultsContent(fromLoad) {
         '<button type="button" onclick="openExamProfile(\'' + escA(s.id) + '\')" class="btn btn-purple btn-xs">🎥 Profile</button>' +
         ((s.evaluations || []).some(function(e) { return e.format === 'Subjective'; }) ? '<button type="button" onclick="openManualMarks(\'' + escA(s.id) + '\')" class="btn btn-amber btn-xs">✍️ Give marks</button>' : '') +
         (meta ? '<button type="button" onclick="viewStudentSheet(\'' + escA(s.id) + '\')" class="btn btn-slate btn-xs">📎 Sheet</button>' : '') +
+        (meta && s.sheetReport ? '<button type="button" onclick="examRotateOpen(\'' + escA(s.id) + '\')" class="btn btn-slate btn-xs" title="A page of the answer sheet is sideways or upside down? Turn it here — the checked copy is made again">🔄 Turn pages</button>' : '') +
         (meta && s.sheetReport ? '<button type="button" onclick="examDownloadChecked(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs">📄 Checked copy</button>' : '') +
         (subjective ? '<button type="button" onclick="teacherSheetPick(\'' + escA(s.testId) + '\', \'' + escA(s.studentId) + '\')" class="btn btn-purple btn-xs" title="The student sent you the PDF (WhatsApp …): upload it here for the student">📤 PDF for student</button>' : '') +
         (subjective ? '<button type="button" onclick="reopenSheetUpload(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs" title="Let the student upload the answer sheet again (48 hours) — the student gets a message">⏰ ' + (meta ? 'Allow re-upload' : 'Allow upload') + '</button>' : '') +
@@ -21443,6 +21449,7 @@ function examPos(q, off) { return { page: examPageOf(q, off), box: examBox(q.box
 function applySheetReport(sub, rep) {
   var byNo = {}, was = {}, qm = [];
   ((sub.sheetReport || {}).qmarks || []).forEach(function(m) { was[m.qNo] = m; });
+  var oldRot = (sub.sheetReport || {}).rot;
   (rep.questions || []).forEach(function(q) { byNo[Number(q.qNo)] = q; });
   var total = 0;
   sub.evaluations.forEach(function(ev) {
@@ -21475,6 +21482,7 @@ function applySheetReport(sub, rep) {
   }
   if (rep.resubmit) sub.sheetReport.resubmit = true;
   sub.sheetReport.qmarks = qm;
+  if (oldRot) sub.sheetReport.rot = oldRot;
 }
 
 // ---- checking with Claude / Gemini by hand: ZIP of the sheets + ready prompt → paste the JSON reply ----
@@ -21700,35 +21708,20 @@ async function examFeedbackPdf(subId) {
 
 // ---- 📄 the checked copy of a written exam: front page (name, ID, total, grade, feedback) + the marked pages ----
 function examMarkText(n) { n = Number(n) || 0; var w = Math.floor(n); return n - w >= 0.5 ? (w ? w : '') + '½' : String(w); }
-// the institution's seal (drawn: ring text, the logo in the middle) — put on the front page and the thank-you page
-async function examSealCanvas(size, tilt) {
+// the institution's mark on the front page and the thank-you page: ONLY the logo that is in the app (no ring, no words)
+var EXAM_CHK_V = 2;        // 2 = the plain logo + straightened pages (older stored copies are made again by themselves)
+async function examSealCanvas(size) {
   var c = document.createElement('canvas'); c.width = c.height = size;
-  var g = c.getContext('2d'), R = size / 2, ink = '#1e40af', FONT = '"Segoe UI", Arial, sans-serif';
-  g.translate(R, R); g.rotate((tilt === undefined ? -12 : tilt) * Math.PI / 180);
-  g.globalAlpha = 0.9; g.strokeStyle = ink; g.fillStyle = ink; g.textAlign = 'center';
-  g.lineWidth = size * 0.03; g.beginPath(); g.arc(0, 0, R * 0.95, 0, Math.PI * 2); g.stroke();
-  g.lineWidth = size * 0.012; g.beginPath(); g.arc(0, 0, R * 0.88, 0, Math.PI * 2); g.stroke();
-  g.beginPath(); g.arc(0, 0, R * 0.6, 0, Math.PI * 2); g.stroke();
-  var arc = function(text, r, top) {
-    var fs = size * 0.072; g.font = 'bold ' + fs + 'px ' + FONT;
-    var per = (fs * 0.66) / r, n = text.length, spread = per * (n - 1);
-    for (var i = 0; i < n; i++) {
-      var a = top ? -Math.PI / 2 - spread / 2 + i * per : Math.PI / 2 + spread / 2 - i * per;
-      g.save(); g.rotate(top ? a + Math.PI / 2 : a - Math.PI / 2); g.fillText(text.charAt(i), 0, top ? -r : r); g.restore();
-    }
-  };
-  arc('A COMPLETE SOLUTION OF MATHEMATICS', R * 0.7, true);
-  arc('ACSM  •  CHECKED', R * 0.83, false);
-  g.font = 'bold ' + size * 0.07 + 'px ' + FONT; g.fillText('★', -R * 0.76, size * 0.025); g.fillText('★', R * 0.76, size * 0.025);
-  var drawn = false;
+  var g = c.getContext('2d');
   try {
     var img = await new Promise(function(res) { var im = new Image(); im.onload = function() { res(im); }; im.onerror = function() { res(null); }; im.src = Store.get(LOGO_KEY) || FALLBACK_LOGO; });
-    if (img) { g.save(); g.beginPath(); g.arc(0, 0, R * 0.55, 0, Math.PI * 2); g.clip(); g.globalAlpha = 0.92; g.drawImage(img, -R * 0.55, -R * 0.55, R * 1.1, R * 1.1); g.restore(); drawn = true; }
+    if (img) {
+      var k = Math.min(size / img.naturalWidth, size / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+      g.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+    }
   } catch (e) {}
-  if (!drawn) { g.font = 'bold ' + size * 0.16 + 'px ' + FONT; g.fillText('ACSM', 0, size * 0.05); }
   return c;
-}
-// the words for the student (front page and thank-you page)
+}// the words for the student (front page and thank-you page)
 function examFeedbackLines(s, rep, u, closing) {
   var pct = s.maxScore > 0 ? Math.round(s.score / s.maxScore * 100) : 0, gr = hwGrade(pct), c = stuAiCfg();
   var first = String(u.fullName || s.studentName || 'Student').split(/\s+/)[0];
@@ -21760,7 +21753,7 @@ async function examCoverCanvas(s, u, t, rep) {
   g.fillStyle = '#6b7280'; font(28, true); g.fillText('TOTAL MARKS', 100, y + 45);
   g.fillStyle = '#dc2626'; font(96, true); g.fillText(examMarkText(s.score) + ' / ' + examMarkText(s.maxScore), 100, y + 150);
   g.fillStyle = gr.color; font(46, true); g.fillText(gr.label + '  •  ' + pct + '%', 100, y + 220);
-  var seal = await examSealCanvas(250, -12); g.drawImage(seal, W - 70 - 300, y - 8);
+  var seal = await examSealCanvas(220); g.drawImage(seal, W - 70 - 260, y + 14);
   y += 300;
   // marks of every question
   var qm = rep.qmarks && rep.qmarks.length ? rep.qmarks : (s.evaluations || []).map(function(e) { return { qNo: e.qNo, aw: e.awarded, max: e.marks }; });
@@ -21808,7 +21801,7 @@ async function examThanksCanvas(s, u, t, rep) {
   g.fillStyle = '#6b7280'; g.font = 'bold 30px ' + FONT; g.fillText('YOUR SCORE', W / 2, 480);
   g.fillStyle = '#dc2626'; g.font = 'bold 150px ' + FONT; g.fillText(examMarkText(s.score) + ' / ' + examMarkText(s.maxScore), W / 2, 630);
   g.fillStyle = gr.color; g.font = 'bold 62px ' + FONT; g.fillText(gr.label + '  •  ' + pct + '%', W / 2, 730);
-  var seal = await examSealCanvas(420, -10); g.drawImage(seal, W / 2 - 210, 790);
+  var seal = await examSealCanvas(380); g.drawImage(seal, W / 2 - 190, 800);
   g.textAlign = 'left';
   examParas(g, W, H, 1250, examFeedbackLines(s, rep, u, true), gr.color);
   return c;
@@ -21851,6 +21844,73 @@ async function examQuestionCanvases(s, t) {
   });
   return pages;
 }
+// 🔄 which way each handwritten page must be turned (clockwise degrees) so that it reads upright.
+// A page with vertical text lines is sideways; lines start at the left, so the side where the lines START (flush, even edge) is the left.
+function examInkGrid(img, maxSide) {
+  var k = Math.min(1, maxSide / Math.max(img.width, img.height)), W = Math.max(8, Math.round(img.width * k)), H = Math.max(8, Math.round(img.height * k));
+  var c = document.createElement('canvas'); c.width = W; c.height = H;
+  var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.drawImage(img, 0, 0, W, H);
+  var d = g.getImageData(0, 0, W, H).data, gray = new Float32Array(W * H), sum = 0, i;
+  for (i = 0; i < W * H; i++) { gray[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; sum += gray[i]; }
+  var th = (sum / (W * H)) * 0.72, bin = new Uint8Array(W * H), ink = 0;
+  for (i = 0; i < W * H; i++) { if (gray[i] < th) { bin[i] = 1; ink++; } }
+  return { bin: bin, W: W, H: H, ink: ink / (W * H) };
+}
+function examCv(arr) {
+  var n = arr.length, m = 0, i; for (i = 0; i < n; i++) m += arr[i]; m /= n; if (!m) return 0;
+  var sm = []; for (i = 1; i < n - 1; i++) sm.push((arr[i - 1] + arr[i] + arr[i + 1]) / 3);
+  var m2 = 0; sm.forEach(function(v) { m2 += v; }); m2 /= sm.length; var v = 0; sm.forEach(function(x) { v += (x - m2) * (x - m2); });
+  return Math.sqrt(v / sm.length) / (m2 || 1);
+}
+function examRot90(gr) {       // turn the grid 90° clockwise
+  var W = gr.W, H = gr.H, out = new Uint8Array(W * H);
+  for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) if (gr.bin[y * W + x]) out[x * H + (H - 1 - y)] = 1;
+  return { bin: out, W: H, H: W };
+}
+// > 1: the lines start at the LEFT edge (upright); < 1: they start at the right (upside down); null: cannot tell
+function examFlush(gr) {
+  var W = gr.W, H = gr.H, xl = [], xr = [];
+  for (var y = 0; y < H; y++) {
+    var cnt = 0, l = -1, r = -1;
+    for (var x = 0; x < W; x++) if (gr.bin[y * W + x]) { cnt++; if (l < 0) l = x; r = x; }
+    if (cnt >= 4 && cnt < W * 0.45) { xl.push(l); xr.push(r); }       // (a long ruled line is not text)
+  }
+  if (xl.length < 25) return null;
+  var sd = function(a) { var m = 0; a.forEach(function(v) { m += v; }); m /= a.length; var s = 0; a.forEach(function(v) { s += (v - m) * (v - m); }); return Math.sqrt(s / a.length) || 0.5; };
+  return sd(xr) / sd(xl);
+}
+function examPageAngle(img) {
+  var gr = examInkGrid(img, 700);
+  if (gr.ink < 0.004) return 0;
+  var R = new Array(gr.H).fill(0), C = new Array(gr.W).fill(0);
+  for (var y = 0; y < gr.H; y++) for (var x = 0; x < gr.W; x++) if (gr.bin[y * gr.W + x]) { R[y]++; C[x]++; }
+  var cr = examCv(R), cc = examCv(C), s;
+  if (cr >= cc * 1.12) {            // horizontal lines: upright or upside down
+    s = examFlush(gr);
+    return s !== null && s <= 0.78 ? 180 : 0;
+  }
+  if (cc >= cr * 1.12) {            // vertical lines: sideways — which way?
+    s = examFlush(examRot90(gr));
+    if (s !== null && s >= 1.2) return 90;
+    if (s !== null && s <= 0.8) return 270;
+  }
+  return 0;
+}
+function examImgOf(src) { return new Promise(function(res) { var im = new Image(); im.onload = function() { res(im); }; im.onerror = function() { res(null); }; im.src = src; }); }
+async function examAutoRotations(data) {
+  var out = {}, imgs = [];
+  try {
+    if (Array.isArray(data)) imgs = data;
+    else { preloadPdfJs(); await pdfPagesEach(data, 0.7, function(n, total, img) { imgs[n - 1] = img; }); }
+    for (var i = 0; i < imgs.length; i++) {
+      var im = imgs[i] ? await examImgOf(imgs[i]) : null;
+      if (!im) continue;
+      var a = examPageAngle(im);
+      if (a) out[i + 1] = a;
+    }
+  } catch (e) {}
+  return out;
+}
 // the whole checked copy as PDF bytes: front page → question paper → the marked handwriting → thank-you page
 async function examCheckedBytes(s) {
   var rep = s.sheetReport;
@@ -21859,7 +21919,8 @@ async function examCheckedBytes(s) {
   if (!data) throw new Error('no-sheet');
   var u = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || (currentUser && currentUser.id === s.studentId ? currentUser : {});
   var t = DB.get(K.T).find(function(x) { return x.id === s.testId; }) || {};
-  var marked = await hwBuildCheckedPdf(data, rep.errors, [], rep.qmarks);
+  var rot = rep.rot || await examAutoRotations(data);          // the teacher's own turning wins over the automatic one
+  var marked = await hwBuildCheckedPdf(data, rep.errors, [], rep.qmarks, rot);
   var L = await loadPdfLib(), out = await L.PDFDocument.create();
   var bytesOf = function(d) { return Uint8Array.from(atob(String(d).split(',')[1] || ''), function(ch) { return ch.charCodeAt(0); }); };
   var addCanvas = async function(cvs) {
@@ -21885,7 +21946,7 @@ async function examCheckedBytes(s) {
 }
 // after a check: the copy is made and kept in the Drive, so the student gets it at once
 var examCopyQueue = Promise.resolve();
-function examQueueCopies(ids) {
+function examQueueCopies(ids, quiet) {
   if (!galleryDrive()) return;
   examCopyQueue = examCopyQueue.then(async function() {
     var failed = 0;
@@ -21898,11 +21959,62 @@ function examQueueCopies(ids) {
         var j = await driveUpload(drive, 'public', ['Checked', 'Exams', s.testTitle || s.testId], s.studentId + ' ' + s.testId + ' checked', fbBytesToDataUrl(bytes));
         if (!j || !j.id) { failed++; continue; }
         var subs = DB.get(K.S), live = subs.find(function(x) { return x.id === ids[i]; });
-        if (live && live.sheetReport && live.sheetReport.checkedAt === stamp) { live.sheetReport.chkId = j.id; live.sheetReport.chkDrive = drive.id; DB.set(K.S, subs); }
+        if (live && live.sheetReport && live.sheetReport.checkedAt === stamp) { live.sheetReport.chkId = j.id; live.sheetReport.chkDrive = drive.id; live.sheetReport.chkV = EXAM_CHK_V; DB.set(K.S, subs); }
       } catch (e) { failed++; }
     }
-    if (failed) showToast('📄 ' + failed + ' checked cop' + (failed > 1 ? 'ies were' : 'y was') + ' not saved — use “📄 Checked copy” to make it.', 'error');
+    if (failed && !quiet) showToast('📄 ' + failed + ' checked cop' + (failed > 1 ? 'ies were' : 'y was') + ' not saved — use “📄 Checked copy” to make it.', 'error');
   });
+}
+// 🔁 the checked copies made before this version (old logo / sideways pages) are made again, a few at a time, by the teacher's portal
+var examRefreshBusy = false;
+function examRefreshOldCopies() {
+  if (cloud.role !== 'admin' || !cloud.ready || examRefreshBusy || !galleryDrive() || !adminDataLoaded()) return;
+  var now = Date.now(), todo = DB.get(K.S).filter(function(s) {
+    var r = s.sheetReport;
+    return r && r.qmarks && r.qmarks.length && (Number(r.chkV || 0) < EXAM_CHK_V) && now - Number(r.chkTry || 0) > 6 * 3600000;
+  }).slice(0, 3);
+  if (!todo.length) return;
+  examRefreshBusy = true;
+  var subs = DB.get(K.S); todo.forEach(function(x) { var s = subs.find(function(y) { return y.id === x.id; }); if (s) s.sheetReport.chkTry = now; }); DB.set(K.S, subs);
+  examQueueCopies(todo.map(function(s) { return s.id; }), true);
+  examCopyQueue = examCopyQueue.then(function() { examRefreshBusy = false; });
+}
+// 🔄 the teacher's page turner: every handwritten page small, ↺ ↻ under it (the automatic turning is the start)
+var examRot = null;
+async function examRotateOpen(subId) {
+  var s = DB.get(K.S).find(function(x) { return x.id === subId; });
+  if (!s || !s.sheetReport) return;
+  document.getElementById('row-editor-body').innerHTML = '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;"><h3 style="margin:0;">🔄 Turn pages — ' + esc(s.studentName) + '</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div><p id="rot-st" style="color:var(--text-muted);">⏳ Loading the pages…</p><div id="rot-grid" style="display:flex; gap:10px; flex-wrap:wrap;"></div>';
+  document.getElementById('row-editor-modal').classList.remove('hidden');
+  try {
+    var f = await sheetFileAny(s.testId + '_' + s.studentId), data = f && f.pdf ? f.pdf : (f && f.pages && f.pages.length ? f.pages : null);
+    if (!data) throw new Error('none');
+    var auto = s.sheetReport.rot || await examAutoRotations(data);
+    examRot = { id: subId, rot: Object.assign({}, auto) };
+    var imgs = [];
+    if (Array.isArray(data)) imgs = data; else { preloadPdfJs(); await pdfPagesEach(data, 0.5, function(n, total, img) { imgs[n - 1] = img; }); }
+    document.getElementById('rot-st').innerHTML = imgs.length + ' page(s). Turn the ones that are not upright, then press <b>Save</b>. ' + (s.sheetReport.rot ? '' : '<span style="color:#fcd34d;">The app has already turned the pages it found sideways.</span>');
+    document.getElementById('rot-grid').innerHTML = imgs.map(function(src, i) {
+      return '<div style="width:150px; text-align:center;"><div style="width:150px; height:190px; display:flex; align-items:center; justify-content:center; overflow:hidden; background:#fff; border-radius:6px;"><img id="rot-img-' + (i + 1) + '" src="' + src + '" style="max-width:150px; max-height:190px; transition:transform .2s; transform:rotate(' + (examRot.rot[i + 1] || 0) + 'deg);"></div>' +
+        '<div style="font-size:0.74rem; margin:2px 0;">Page ' + (i + 1) + '</div><button type="button" class="btn btn-slate btn-xs" onclick="examRotStep(' + (i + 1) + ', -90)">↺</button> <button type="button" class="btn btn-slate btn-xs" onclick="examRotStep(' + (i + 1) + ', 90)">↻</button></div>';
+    }).join('') + '<div style="width:100%;"><button type="button" class="btn btn-green btn-block" onclick="examRotSave()">💾 Save &amp; make the checked copy again</button></div>';
+  } catch (e) { document.getElementById('rot-st').textContent = 'Could not load the pages — check the internet and try again.'; }
+}
+function examRotStep(page, d) {
+  if (!examRot) return;
+  var a = (((Number(examRot.rot[page] || 0) + d) % 360) + 360) % 360;
+  if (a) examRot.rot[page] = a; else delete examRot.rot[page];
+  var im = document.getElementById('rot-img-' + page); if (im) im.style.transform = 'rotate(' + a + 'deg)';
+}
+function examRotSave() {
+  if (!examRot) return;
+  var subs = DB.get(K.S), s = subs.find(function(x) { return x.id === examRot.id; });
+  if (!s || !s.sheetReport) return;
+  s.sheetReport.rot = examRot.rot; delete s.sheetReport.chkId; s.sheetReport.chkV = 0; s.sheetReport.chkTry = 0;
+  DB.set(K.S, subs);
+  examQueueCopies([s.id]);
+  examRot = null; closeModal();
+  showToast('✅ Saved. The checked copy is being made again with the pages upright.', 'success');
 }
 var examCopyBusy = false;
 async function examDownloadChecked(subId) {
@@ -21914,12 +22026,16 @@ async function examDownloadChecked(subId) {
   showToast('⏳ Preparing the checked copy…', 'success');
   try {
     var bytes = null;
-    if (rep.chkId) { try { var d = await chkCopyData(rep); bytes = Uint8Array.from(atob(d.split(',')[1]), function(c) { return c.charCodeAt(0); }); } catch (e) {} }
+    if (rep.chkId && Number(rep.chkV || 0) >= EXAM_CHK_V) { try { var d = await chkCopyData(rep); bytes = Uint8Array.from(atob(d.split(',')[1]), function(c) { return c.charCodeAt(0); }); } catch (e) {} }
     if (!bytes) {
       // a corrected sheet uploaded after the check has other pages: the old marks do not belong on it
       var meta = null; try { meta = await FBAPI.sheetGet(s.testId + '_' + s.studentId); } catch (e) {}
       if (meta && Number(meta.uploadedAt || 0) > Number(rep.checkedAt || 0)) { showToast('A corrected sheet has come in — it has to be checked first.', 'error'); examCopyBusy = false; return; }
-      bytes = await examCheckedBytes(s);
+      try { bytes = await examCheckedBytes(s); }
+      catch (e2) {          // (a student cannot read the sheet itself): the copy kept in the Drive, even if made by an older version
+        if (!rep.chkId) throw e2;
+        var d2 = await chkCopyData(rep); bytes = Uint8Array.from(atob(d2.split(',')[1]), function(c) { return c.charCodeAt(0); });
+      }
     }
     saveBlobAs(new Blob([bytes], { type: 'application/pdf' }), (asciiOnly((s.studentName || s.studentId) + ' - ' + (s.testTitle || 'exam')).replace(/[\\\/:*?"<>|]+/g, ' ').trim()) + ' - checked.pdf');
     showToast('✅ Checked copy downloaded.', 'success');

@@ -3956,7 +3956,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261216221948';
+var APP_BUILD = '20261216222431';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -10504,7 +10504,8 @@ var PICNIC = {
   foods: [
     { k: 'veg', label: '🥦 Veg', short: 'Veg' },
     { k: 'nvc', label: '🍗 Chicken', short: 'Non-Veg • Chicken' },
-    { k: 'nvf', label: '🐟 Fish', short: 'Non-Veg • Fish' }
+    { k: 'nvf', label: '🐟 Fish', short: 'Non-Veg • Fish' },
+    { k: 'no', label: '❌ Not joining', short: 'NOT joining the picnic' }
   ]
 };
 var picnicVotes = [];          // the vote records (hidden chat records)
@@ -10565,7 +10566,8 @@ function picnicFoodBtns(open, big) {
     sub = '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; padding:8px; border-radius:10px; background:rgba(15,23,42,0.6); border:1px dashed #f59e0b;"><div style="width:100%; font-size:0.8rem; color:#fde68a;">Non-Veg: which one?</div>' +
       ['nvc', 'nvf'].map(function(k) { var o = picnicFoodOpt(k), sel = mine && mine.k === k; return '<button type="button" class="btn ' + (sel ? 'btn-green' : 'btn-amber') + '" style="' + st + '" onclick="picnicVote(\'' + k + '\')"><b>' + (sel ? '✅ ' : '') + o.label + '</b></button>'; }).join('') + '</div>';
   }
-  return '<div style="display:flex; gap:8px; flex-wrap:wrap;">' + veg + nv + '</div>' + sub;
+  var no = '<button type="button" class="btn ' + (mine && mine.k === 'no' ? 'btn-red' : 'btn-slate') + '" style="' + st + '"' + oc('no') + '><b>' + (mine && mine.k === 'no' ? '✅ ' : '') + '❌ Not joining</b></button>';
+  return '<div style="display:flex; gap:8px; flex-wrap:wrap;">' + veg + nv + no + '</div>' + sub;
 }
 function picnicInfoHtml() {
   return '<div style="font-size:0.9rem; line-height:1.7; margin:6px 0 10px 0; padding:8px 10px; border-radius:10px; background:rgba(15,23,42,0.6);">' +
@@ -10583,6 +10585,7 @@ function picnicBannerHtml() {
   if (cloud.role !== 'student' || !picnicActive()) return '';
   var fb = picnicFeedbackOn();
   if (fb) {
+    if ((picnicMine(PICNIC.food) || {}).k === 'no') return '';          // not at the picnic: no feedback
     var mineS = picnicMine(PICNIC.stars);
     return '<div class="card picnic-card">' +
       '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">' + PICNIC.title + ' &nbsp;PICNIC FEEDBACK — give your stars! &nbsp;⭐⭐⭐⭐⭐&nbsp;</span></div>' +
@@ -10598,9 +10601,9 @@ function picnicBannerHtml() {
     '<div class="picnic-ticker"><span class="picnic-tag">🔴 BREAKING NEWS</span><span class="picnic-run">' + PICNIC.title + ' &nbsp;PICNIC DATE & TIME: Saturday 19 December, 11 AM &nbsp;🎉&nbsp; Aurobindo Shishu Udyan &nbsp;🎉</span></div>' +
     '<div style="font-weight:900; font-size:1.1rem; margin:10px 0 2px 0;">🎉 PICNIC — Date & Time</div>' +
     picnicInfoHtml() +
-    '<div style="font-size:0.88rem; color:#cbd5e1; margin-bottom:8px;">' + (open ? (mine ? 'Thank you! You can still change your choice.' : '🍽️ Choose your food: <b>Veg</b> or <b>Non-Veg</b>.') : 'Voting is closed.') + '</div>' +
+    '<div style="font-size:0.88rem; color:#cbd5e1; margin-bottom:8px;">' + (open ? (mine ? 'Thank you! You can still change your choice.' : '🍽️ Are you coming? Choose your food — <b>Veg</b> or <b>Non-Veg</b> — or press <b>❌ Not joining</b>.') : 'Voting is closed.') + '</div>' +
     picnicFoodBtns(open, false) +
-    (mine ? '<div style="font-size:0.8rem; color:#86efac; margin-top:8px;">Your choice: <b>' + esc(picnicFoodOpt(mine.k).short) + '</b></div>' : '') +
+    (mine ? '<div style="font-size:0.8rem; color:' + (mine.k === 'no' ? '#fca5a5' : '#86efac') + '; margin-top:8px;">Your choice: <b>' + esc(picnicFoodOpt(mine.k).short) + '</b></div>' : '') +
   '</div>';
 }
 
@@ -10608,7 +10611,7 @@ function picnicBannerHtml() {
 function picnicMaybePop() {
   if (picnicPopShown || cloud.role !== 'student' || !currentUser || examState || !picnicActive() || chatMsgs === null) return;
   var fb = picnicFeedbackOn();
-  if (fb ? picnicMine(PICNIC.stars) : (picnicMine(PICNIC.food) || !picnicFoodOpen())) return;
+  if (fb ? (picnicMine(PICNIC.stars) || (picnicMine(PICNIC.food) || {}).k === 'no') : (picnicMine(PICNIC.food) || !picnicFoodOpen())) return;
   if (!document.getElementById('view-student-dash').classList.contains('active')) return;
   picnicPopShown = true;
   picnicRenderPop();
@@ -10624,7 +10627,7 @@ function picnicRenderPop() {
     '<div style="font-size:3rem; margin-top:10px;">🎉🚌🌳</div>' +
     '<div style="font-weight:900; font-size:1.3rem; margin:4px 0;">' + (fb ? '⭐ Picnic Feedback' : '🎉 Picnic Date &amp; Time') + '</div>' +
     (fb ? '<div style="color:#cbd5e1; font-size:0.92rem; margin-bottom:10px;">Give your stars: 1 to 5</div>' + picnicStarsHtml(true)
-        : '<div style="text-align:left;">' + picnicInfoHtml() + '</div><div style="color:#cbd5e1; font-size:0.92rem; margin-bottom:10px;">🍽️ What will you eat?</div>' + picnicFoodBtns(true, true)) +
+        : '<div style="text-align:left;">' + picnicInfoHtml() + '</div><div style="color:#cbd5e1; font-size:0.92rem; margin-bottom:10px;">🍽️ Are you coming? What will you eat?</div>' + picnicFoodBtns(true, true)) +
     '<button type="button" class="btn btn-slate btn-sm" style="margin-top:12px;" onclick="picnicPopClose()">Later</button>' +
   '</div>';
   box.style.display = 'flex';
@@ -10660,7 +10663,7 @@ function openPicnicAdmin() {
 function picnicCounts() {
   var by = picnicLatest(PICNIC.food), all = Object.keys(by).map(function(id) { return by[id]; });
   var pick = function(k) { return all.filter(function(v) { return v.k === k; }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); }); };
-  return { by: by, veg: pick('veg'), nvc: pick('nvc'), nvf: pick('nvf'), total: all.length };
+  return { by: by, veg: pick('veg'), nvc: pick('nvc'), nvf: pick('nvf'), no: pick('no'), total: all.length };
 }
 function picnicNames(list, n) {
   return list.length ? (n ? list.slice(0, n) : list).map(function(v) { return esc(v.name || v.studentId) + (n ? '' : ' <span style="color:var(--text-muted);">' + esc(v.cls) + '</span>'); }).join(n ? ', ' : '<br>') + (n && list.length > n ? ' +' + (list.length - n) + ' more' : '') : '<span style="color:var(--text-muted);">—</span>';
@@ -10690,19 +10693,76 @@ function renderPicnicAdmin() {
       box('🥦 Veg', c.veg.length, '#34d399', picnicNames(c.veg)) +
       box('🍗 Non-Veg — Chicken', c.nvc.length, '#f59e0b', picnicNames(c.nvc)) +
       box('🐟 Non-Veg — Fish', c.nvf.length, '#38bdf8', picnicNames(c.nvf)) +
+      box('❌ Not joining', c.no.length, '#f87171', picnicNames(c.no)) +
     '</div>' +
     '<details class="card" style="margin:0 0 12px 0; padding:10px;"><summary style="cursor:pointer; font-weight:800;">⏳ Not voted yet (' + notVoted.length + ')</summary><div style="font-size:0.84rem; line-height:1.7; margin-top:6px; max-height:200px; overflow:auto;">' +
       (notVoted.length ? notVoted.map(function(u) { return '• ' + esc(u.fullName || u.id) + ' <span style="color:var(--text-muted);">' + esc(u.studentClass || u.batch || '') + '</span>'; }).join('<br>') : 'Everyone has voted! 🎉') + '</div></details>' +
     '<div class="card" style="margin:0 0 12px 0; padding:10px;"><div style="font-weight:800;">⭐ Feedback ' + (picnicFeedbackOn() ? '' : '<span style="font-size:0.78rem; color:var(--text-muted);">(opens for students on 19 Dec at 4 PM)</span>') + '</div>' +
       '<div style="font-size:1.3rem; font-weight:900; color:#fcd34d;">' + (sAll.length ? avg.toFixed(1) + ' / 5' : '—') + ' <span style="font-size:0.85rem; color:var(--text-muted);">' + sAll.length + ' student' + (sAll.length === 1 ? '' : 's') + ' rated</span></div>' + starRows + '</div>' +
     '<div style="display:flex; gap:8px; flex-wrap:wrap;">' +
+      '<button type="button" class="btn btn-blue" onclick="picnicPdf()">📄 Download PDF — Veg / Non-Veg / Not joining</button>' +
       '<button type="button" class="btn btn-red" onclick="picnicNotifyAll()">🔔 Send notification to students' + (notVoted.length ? ' (not voted: ' + notVoted.length + ')' : '') + '</button>' +
       (open ? '<button type="button" class="btn btn-slate" onclick="picnicSetOpen(false)">⏹ Stop food voting</button>'
             : '<button type="button" class="btn btn-green" onclick="picnicSetOpen(true)">▶ Open food voting again</button>') +
     '</div>' +
     '<p style="font-size:0.76rem; color:var(--text-muted); margin:10px 0 0 0;">The notification has three buttons: <b>Veg</b>, <b>Chicken</b>, <b>Fish</b> — on Android a student can vote straight from it. It is also sent <b>automatically once</b> when you open this portal, and the ⭐ feedback notification goes out by itself on 19 Dec at 4 PM. It reaches only students who turned on 🔔 notifications. <b>On 20 December this picnic part disappears from the app by itself.</b></p>';
 }
-var PICNIC_PUSH_TEXT = 'PICNIC DATE & TIME: Saturday 19 December, 11 AM at Aurobindo Shishu Udyan (near Zilla Parishad). Choose your food: Veg / Chicken / Fish.';
+var PICNIC_PUSH_TEXT = 'PICNIC: Saturday 19 December, 11 AM, Aurobindo Shishu Udyan. Choose Veg / Chicken / Fish here — or open the app and press "Not joining" if you cannot come.';
+// 📄 the list for the picnic: totals, Veg, Non-Veg (Chicken / Fish), Not joining, Not replied — as a PDF (drawn as pictures, so Bengali names print too)
+async function picnicPdf() {
+  if (!teacherOnly()) return;
+  var c = picnicCounts(), studs = DB.get(K.U).filter(isActiveStu);
+  var notYet = studs.filter(function(u) { return !c.by[u.id]; }).map(function(u) { return { name: u.fullName || u.id, cls: u.studentClass || u.batch || '', studentId: u.id }; }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name)); });
+  var nvN = c.nvc.length + c.nvf.length, joinN = c.veg.length + nvN;
+  var sections = [
+    { t: '🥦 VEG', n: c.veg.length, col: '#15803d', list: c.veg }, { t: '🍗 NON-VEG — CHICKEN', n: c.nvc.length, col: '#b45309', list: c.nvc },
+    { t: '🐟 NON-VEG — FISH', n: c.nvf.length, col: '#0369a1', list: c.nvf }, { t: '❌ NOT JOINING', n: c.no.length, col: '#b91c1c', list: c.no },
+    { t: '⏳ NOT REPLIED YET', n: notYet.length, col: '#6b7280', list: notYet }
+  ];
+  var W = 1240, H = 1754, M = 80, FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", sans-serif', pages = [], cv = null, g = null, y = 0;
+  var newPage = function() {
+    cv = document.createElement('canvas'); cv.width = W; cv.height = H; g = cv.getContext('2d'); pages.push(cv);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#f59e0b'; g.fillRect(0, 0, W, 14);
+    g.fillStyle = '#9ca3af'; g.font = '20px ' + FONT; g.textAlign = 'right'; g.fillText('A Complete Solution of Mathematics • Picnic list • page ' + pages.length, W - M, H - 30); g.textAlign = 'left';
+    y = 70;
+  };
+  var need = function(h) { if (!cv || y + h > H - 70) newPage(); };
+  newPage();
+  g.fillStyle = '#111827'; g.font = 'bold 44px ' + FONT; g.fillText('🎉 Picnic — ' + PICNIC.dateLabel, M, y + 40); y += 70;
+  g.fillStyle = '#374151'; g.font = '26px ' + FONT; g.fillText('🕚 ' + PICNIC.timeLabel, M, y + 20); y += 38; g.font = '24px ' + FONT; g.fillText('📍 ' + PICNIC.place, M, y + 20); y += 52;
+  // the totals
+  var tot = [['Joining', joinN, '#15803d'], ['Veg', c.veg.length, '#15803d'], ['Non-Veg', nvN, '#b45309'], ['Chicken', c.nvc.length, '#b45309'], ['Fish', c.nvf.length, '#0369a1'], ['Not joining', c.no.length, '#b91c1c'], ['Not replied', notYet.length, '#6b7280'], ['All students', studs.length, '#111827']];
+  var cw = (W - 2 * M) / 4;
+  tot.forEach(function(r, i) {
+    var x = M + (i % 4) * cw, yy = y + Math.floor(i / 4) * 120;
+    g.strokeStyle = '#d1d5db'; g.lineWidth = 2; g.strokeRect(x + 4, yy, cw - 8, 108);
+    g.fillStyle = '#6b7280'; g.font = '24px ' + FONT; g.fillText(r[0], x + 20, yy + 34);
+    g.fillStyle = r[2]; g.font = 'bold 56px ' + FONT; g.fillText(String(r[1]), x + 20, yy + 90);
+  });
+  y += 260;
+  sections.forEach(function(s) {
+    need(110);
+    g.fillStyle = s.col; g.fillRect(M, y, 8, 44); g.font = 'bold 34px ' + FONT; g.fillText(s.t + '  —  ' + s.n, M + 22, y + 34); y += 62;
+    if (!s.list.length) { g.fillStyle = '#9ca3af'; g.font = '26px ' + FONT; g.fillText('—', M + 22, y + 26); y += 44; return; }
+    s.list.forEach(function(v, i) {
+      need(46);
+      if (i % 2) { g.fillStyle = '#f9fafb'; g.fillRect(M, y - 4, W - 2 * M, 42); }
+      g.fillStyle = '#111827'; g.font = '27px ' + FONT; g.fillText((i + 1) + '.  ' + String(v.name || v.studentId).slice(0, 34), M + 12, y + 26);
+      g.fillStyle = '#6b7280'; g.font = '24px ' + FONT; g.fillText(String(v.cls || ''), M + 640, y + 26); g.fillText(String(v.studentId || ''), M + 860, y + 26);
+      y += 42;
+    });
+    y += 24;
+  });
+  try {
+    var L = await loadPdfLib(), out = await L.PDFDocument.create();
+    for (var i = 0; i < pages.length; i++) {
+      var im = await out.embedJpg(Uint8Array.from(atob(pages[i].toDataURL('image/jpeg', 0.9).split(',')[1]), function(ch) { return ch.charCodeAt(0); }));
+      out.addPage([595, 842]).drawImage(im, { x: 0, y: 0, width: 595, height: 842 });
+    }
+    saveBlobAs(new Blob([await out.save()], { type: 'application/pdf' }), 'Picnic list - Veg and Non-Veg.pdf');
+    showToast('📄 Picnic list downloaded: ' + joinN + ' joining (Veg ' + c.veg.length + ', Non-Veg ' + nvN + '), ' + c.no.length + ' not joining.', 'success');
+  } catch (e) { showToast('Could not make the PDF — check the internet and try again.', 'error'); }
+}
 async function picnicNotifyAll() {
   if (!teacherOnly()) return;
   if (!pushReady()) { showToast('Phone notifications are not set up yet: Settings → 🔔 Phone notifications. The BREAKING NEWS still shows inside the app.', 'error'); return; }
@@ -10725,6 +10785,12 @@ async function picnicAutoPush() {
     if (!sent.food && all.length) {
       var r = await pushSend(all, '🔴 BREAKING NEWS: PICNIC! 🎉', PICNIC_PUSH_TEXT, 'picnic', 'picnic2');
       if (r && r.ok) upd.food = Date.now();
+    }
+    // once: "are you coming?" — to everyone who has not answered yet (the answer includes "Not joining")
+    if (!sent.join && all.length) {
+      var by0 = picnicLatest(PICNIC.food), todo = pushIds(function(u) { return !by0[u.id]; });
+      if (!todo.length) upd.join = Date.now();
+      else { var r3 = await pushSend(todo, '🎉 Are you coming to the picnic?', 'Saturday 19 Dec, 11 AM. Open the app and choose Veg / Non-Veg — or press "Not joining" if you cannot come.', 'picnic', 'picnic4'); if (r3 && r3.ok) upd.join = Date.now(); }
     }
     if (!sent.stars && all.length && nowMs() < PICNIC.feedbackAt) {
       var r2 = await pushSend(all, '⭐ Picnic Feedback', 'Thank you for coming! Open the app and give your stars for the picnic (1 to 5).', 'home', 'picnic3', PICNIC.feedbackAt);
@@ -10759,9 +10825,9 @@ function picnicDashHtml() {
     '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">' +
       '<div style="font-weight:900; font-size:1.1rem;">🎉 Picnic — 19 Dec, 11 AM <span style="font-size:0.8rem; font-weight:700; color:' + (open ? '#34d399' : '#f87171') + ';">• food vote ' + (open ? 'OPEN' : 'CLOSED') + '</span> <span style="font-size:0.85rem; font-weight:700; color:#fde68a;">' + c.total + ' of ' + studs + ' voted</span>' +
         (sAll.length ? ' <span style="font-size:0.85rem; font-weight:700; color:#fcd34d;">⭐ ' + avg.toFixed(1) + ' (' + sAll.length + ')</span>' : '') + '</div>' +
-      '<button type="button" class="btn btn-red btn-sm" onclick="event.stopPropagation(); openPicnicAdmin()">📋 All names • 🔔 Notify</button>' +
+      '<span><button type="button" class="btn btn-blue btn-sm" onclick="event.stopPropagation(); picnicPdf()">📄 PDF</button> <button type="button" class="btn btn-red btn-sm" onclick="event.stopPropagation(); openPicnicAdmin()">📋 All names • 🔔 Notify</button></span>' +
     '</div>' +
-    '<div style="display:flex; gap:16px; flex-wrap:wrap;">' + cell('🥦 Veg', c.veg.length, '#34d399', c.veg) + cell('🍗 Chicken', c.nvc.length, '#f59e0b', c.nvc) + cell('🐟 Fish', c.nvf.length, '#38bdf8', c.nvf) + '</div>' +
+    '<div style="display:flex; gap:16px; flex-wrap:wrap;">' + cell('🥦 Veg', c.veg.length, '#34d399', c.veg) + cell('🍗 Chicken', c.nvc.length, '#f59e0b', c.nvc) + cell('🐟 Fish', c.nvf.length, '#38bdf8', c.nvf) + cell('❌ Not joining', c.no.length, '#f87171', c.no) + '</div>' +
   '</div>';
 }
 function updatePicnicBadge() {

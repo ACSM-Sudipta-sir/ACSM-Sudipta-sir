@@ -1450,6 +1450,7 @@
         <button type="button" onclick="switchAdminTab('fees')" id="tab-btn-fees" class="btn btn-slate">💳 Pay</button>
         <button type="button" onclick="switchAdminTab('backup')" id="tab-btn-backup" class="btn btn-slate">💾 Backup &amp; Restore</button>
         <button type="button" onclick="switchAdminTab('devices')" id="tab-btn-devices" class="btn btn-slate">📱 Devices <span id="nav-dev-badge" class="nav-badge hidden" style="position:static; margin-left:auto;">0</span></button>
+        <button type="button" onclick="switchAdminTab('usage')" id="tab-btn-usage" class="btn btn-slate">📊 App Usage</button>
         <button type="button" onclick="driveDraft=null; switchAdminTab('drive')" id="tab-btn-drive" class="btn btn-slate">☁️ Storage</button>
         <button type="button" onclick="switchAdminTab('analytics')" id="tab-btn-analytics" class="btn btn-slate">📊 Analytics</button>
       </nav>
@@ -3955,7 +3956,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261216005139';
+var APP_BUILD = '20261216221948';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -4725,7 +4726,7 @@ function switchAdminTab(tab) {
   // Test → two parts: online (MCQ) and subjective
   if (tab === 'tests-mcq') testsView = 'MCQ';
   else if (tab === 'tests-subj') testsView = 'Subjective';
-  var tabs = ['home', 'dash', 'notices', 'inputq', 'qbank', 'tests', 'tests-mcq', 'tests-subj', 'jee', 'students', 'fees', 'results', 'analytics', 'hw', 'pyq', 'videos', 'formula', 'drive', 'backup', 'chat', 'devices', 'books', 'ranker', 'complaints'];
+  var tabs = ['home', 'dash', 'notices', 'inputq', 'qbank', 'tests', 'tests-mcq', 'tests-subj', 'jee', 'students', 'fees', 'results', 'analytics', 'hw', 'pyq', 'videos', 'formula', 'drive', 'backup', 'chat', 'devices', 'usage', 'books', 'ranker', 'complaints'];
   for (var i = 0; i < tabs.length; i++) {
     var t = tabs[i];
     var b = document.getElementById('tab-btn-' + t);
@@ -4743,6 +4744,7 @@ function switchAdminTab(tab) {
   else if (tab === 'jee-adm') renderJeeAdmissionContent();
   else if (tab === 'chat') renderAdminChatContent();
   else if (tab === 'devices') renderAdminDevicesContent();
+  else if (tab === 'usage') renderAdminUsageContent(true);
   else if (tab === 'notices') renderAdminNoticesContent();
   else if (tab === 'backup') renderAdminBackupContent();
   else if (tab === 'fees') renderAdminFeesContent();
@@ -8567,6 +8569,58 @@ function setDevAuto(on) {
   showToast(on ? '♻️ New phones now take the place of the oldest by themselves — no more requests.' : '🔒 Every new phone now waits for your Allow.', 'success');
 }
 // ---------- 📱 DEVICES: new-device requests + the allowed device of every student ----------
+// ================= 📊 APP USAGE (teacher only): how many times each logged-in student opened the app, every day =================
+// Each student's app adds 1 to logins/<number>.use.<YYYY-MM-DD> when it is opened (or opened again after 30 minutes away).
+var usageAll = null, usageOnlyIdle = false;
+function useDayKey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function renderAdminUsageContent(reload) {
+  var box = document.getElementById('admin-body-content'); if (!box) return;
+  if (reload || !usageAll) {
+    box.innerHTML = '<div class="card"><h3 style="margin:0 0 6px 0;">📊 App Usage</h3><p style="color:var(--text-muted); margin:0;">⏳ Loading…</p></div>';
+    FBAPI.loginsAll().then(function(l) { usageAll = l; if (currentAdminTab === 'usage') renderAdminUsageContent(false); }).catch(function() { usageAll = []; if (currentAdminTab === 'usage') renderAdminUsageContent(false); });
+    return;
+  }
+  var stus = DB.get(K.U).filter(isActiveStu), by = {}; usageAll.forEach(function(l) { by[l.phone] = l; });
+  var days = [], now = Date.now();
+  for (var i = 0; i < 14; i++) days.push(useDayKey(now - i * 86400000));
+  var q = (stuSearchQuery || '').toLowerCase();
+  var rowsAll = stus.map(function(u) {
+    var use = (by[u.id] || {}).use || {}, l = by[u.id] || {};
+    var d30 = 0, d7 = 0; for (var i = 0; i < 30; i++) { var n = Number(use[useDayKey(now - i * 86400000)] || 0); d30 += n; if (i < 7) d7 += n; }
+    return { u: u, use: use, today: Number(use[days[0]] || 0), d7: d7, d30: d30, last: Number(l.useLast || 0) };
+  });
+  var perDay = days.map(function(k) { var s = 0, o = 0; rowsAll.forEach(function(r) { var n = Number(r.use[k] || 0); if (n) { s++; o += n; } }); return { k: k, s: s, o: o }; });
+  var maxO = Math.max.apply(null, perDay.map(function(x) { return x.o; }).concat([1]));
+  var anyData = rowsAll.some(function(r) { return r.d30 > 0; });
+  var idle = rowsAll.filter(function(r) { return r.d7 === 0; }).length;
+  var rows = rowsAll.filter(function(r) {
+    return (!q || (r.u.fullName + ' ' + r.u.id + ' ' + (r.u.studentClass || '')).toLowerCase().indexOf(q) !== -1) && (!usageOnlyIdle || r.d7 === 0);
+  }).sort(function(a, b) { return b.today - a.today || b.d7 - a.d7 || String(a.u.fullName).localeCompare(String(b.u.fullName)); }).map(function(r) {
+    var strip = days.slice(0, 7).reverse().map(function(k) { var n = Number(r.use[k] || 0); return '<span title="' + k + '" style="display:inline-block; min-width:22px; text-align:center; padding:1px 4px; margin-right:2px; border-radius:6px; font-size:0.74rem; font-weight:800; background:' + (n ? 'rgba(16,185,129,0.25); color:#6ee7b7' : '#1e293b; color:#64748b') + ';">' + n + '</span>'; }).join('');
+    return '<tr>' + stuIdentCell(r.u) + '<td>' + esc(r.u.studentClass || r.u.batch || '') + '</td>' +
+      '<td style="text-align:center; font-weight:900; color:' + (r.today ? '#34d399' : '#64748b') + ';">' + r.today + '</td>' +
+      '<td>' + strip + '</td><td style="text-align:center;">' + r.d7 + '</td><td style="text-align:center;">' + r.d30 + '</td>' +
+      '<td style="font-size:0.78rem;">' + (r.last ? fmtDateTime(r.last) : '—') + '</td></tr>';
+  }).join('') || '<tr><td colspan="7" style="text-align:center; padding:20px; color:var(--text-muted);">No students.</td></tr>';
+  var today = perDay[0];
+  box.innerHTML =
+    '<div class="card"><div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;"><h3 style="margin:0;">📊 App Usage</h3><button type="button" class="btn btn-slate btn-sm" onclick="renderAdminUsageContent(true)">🔄 Refresh</button></div>' +
+      '<p style="margin:4px 0 10px 0; font-size:0.8rem; color:var(--text-muted);">How many times your logged-in students open the app, every day. One “open” = the app is opened (or opened again after 30 minutes away). Only you see this page.</p>' +
+      '<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;">' +
+        '<div style="flex:1; min-width:130px; background:#090d16; border:1px solid #1e293b; border-radius:12px; padding:10px 12px;"><div style="font-size:0.74rem; color:var(--text-muted);">Students today</div><div style="font-size:1.7rem; font-weight:900; color:#34d399;">' + today.s + ' <span style="font-size:0.9rem; color:var(--text-muted);">of ' + stus.length + '</span></div></div>' +
+        '<div style="flex:1; min-width:130px; background:#090d16; border:1px solid #1e293b; border-radius:12px; padding:10px 12px;"><div style="font-size:0.74rem; color:var(--text-muted);">App opens today</div><div style="font-size:1.7rem; font-weight:900; color:#60a5fa;">' + today.o + '</div></div>' +
+        '<div style="flex:1; min-width:130px; background:#090d16; border:1px solid #1e293b; border-radius:12px; padding:10px 12px;"><div style="font-size:0.74rem; color:var(--text-muted);">Not opened in 7 days</div><div style="font-size:1.7rem; font-weight:900; color:#fca5a5;">' + idle + '</div></div>' +
+      '</div>' +
+      (anyData ? '' : '<div style="margin-bottom:10px; padding:9px 12px; border-radius:10px; background:rgba(234,179,8,0.12); border:1px solid #ca8a04; color:#fde68a; font-size:0.84rem;">ℹ️ Counting starts from the day your students update their app (they need to open it once). If tomorrow there is still nothing here, tell me — the database may be refusing the count.</div>') +
+      '<div style="font-weight:800; color:#fcd34d; margin:4px 0 6px;">Last 14 days</div>' +
+      '<table class="qb-table" style="width:100%;"><thead><tr><th>Day</th><th style="width:90px;">Students</th><th>Opens</th></tr></thead><tbody>' +
+        perDay.map(function(x) { return '<tr><td style="white-space:nowrap;">' + String(fmtDateTime(new Date(x.k + 'T12:00:00').getTime())).split(',')[0] + '</td><td style="text-align:center; font-weight:800;">' + x.s + '</td><td><div style="display:flex; align-items:center; gap:6px;"><div style="height:12px; border-radius:6px; background:#3b82f6; width:' + Math.round(x.o / maxO * 100) + '%; min-width:' + (x.o ? 3 : 0) + 'px;"></div><b style="font-size:0.82rem;">' + x.o + '</b></div></td></tr>'; }).join('') +
+      '</tbody></table></div>' +
+    '<div class="card"><div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px;">' +
+      '<input type="text" id="stu-search" class="input" style="max-width:240px; margin:0;" placeholder="🔎 Search name / number" value="' + escA(stuSearchQuery) + '" oninput="stuSearchQuery=this.value; renderAdminUsageContent(false)">' +
+      '<label class="col-pill" style="cursor:pointer;"><input type="checkbox"' + (usageOnlyIdle ? ' checked' : '') + ' onchange="usageOnlyIdle=this.checked; renderAdminUsageContent(false)"> only students who did not open in 7 days</label></div>' +
+      '<div class="qb-table-wrap"><table class="qb-table"><thead><tr><th>Student</th><th>Class</th><th>Today</th><th>Last 7 days (old → today)</th><th>7 d</th><th>30 d</th><th>Last opened</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+}
 var deviceAll = null;
 function renderAdminDevicesContent() {
   var stus = DB.get(K.U).filter(isActiveStu), byPhone = {};
@@ -21755,7 +21809,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import {
   initializeFirestore, getFirestore, persistentLocalCache, persistentSingleTabManager, memoryLocalCache,
-  doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, setDoc, deleteDoc, collection, query, where, onSnapshot, writeBatch
+  doc, getDoc, getDocFromCache, getDocs, getDocsFromCache, setDoc, deleteDoc, collection, query, where, onSnapshot, writeBatch, increment
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -22197,7 +22251,23 @@ async function stuTestsOld() {
   got.forEach(function (x, i) { if (x) { st.extra.set(need[i], x); added = true; } });
   if (added) stuTestsEmit(false);
 }
+// 📊 one "open" of the app is counted for the teacher's App Usage page (logins/<number>.use.<day>); never blocks anything
+let usePhone = "", useHiddenAt = 0;
+function bumpUse(phone) {
+  try {
+    const last = Number(localStorage.getItem("acsm_use_last_" + phone) || 0), now = Date.now();
+    if (now - last < 5 * 60000) return;
+    localStorage.setItem("acsm_use_last_" + phone, String(now));
+    const d = new Date(now), key = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    setDoc(doc(db, "logins", String(phone)), { use: { [key]: increment(1) }, useLast: now }, { merge: true }).catch(function () {});
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", function () {
+  if (document.hidden) { useHiddenAt = Date.now(); return; }
+  if (usePhone && useHiddenAt && Date.now() - useHiddenAt > 30 * 60000) bumpUse(usePhone);
+});
 function startStudentListeners(phone, u) {
+  usePhone = String(phone); bumpUse(phone);
   stopRoleListeners();
   firstPending = new Set(["users", "fees", "alerts", "tests", "submissions", "attempts", "settings/config", "settings/payment", "settings/about"]);
   stuTests = { u: u || {}, parts: [], key: null, unsubs: [], chunks: [], extra: new Map(), asked: new Set() };

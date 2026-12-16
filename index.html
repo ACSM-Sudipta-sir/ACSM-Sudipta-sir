@@ -2662,6 +2662,19 @@ window.onCloudData = function(name, arr, pending) {
       });
     } catch (e) {}
   }
+  // 📎 the teacher opened the answer-sheet upload again: the student's screen changes by itself
+  if (name === 'submissions' && cloud.role === 'student' && cloud.ready && hadBefore) {
+    try {
+      var oldOpen = {};
+      JSON.parse(Store.mem[k] || '[]').forEach(function(x) { oldOpen[x.id] = Number(x.sheetOpenUntil || 0); });
+      arr.forEach(function(s) {
+        if (Number(s.sheetOpenUntil || 0) > (oldOpen[s.id] || 0) && Number(s.sheetOpenUntil) > Date.now()) {
+          showToast('📎 Your teacher opened the answer-sheet upload again — upload your PDF now.', 'success');
+          setTimeout(function() { if (document.getElementById('sheet-block')) renderSheetBlock(s); else if (studentTab === 'tests') renderStudentDashContent(true); }, 900);
+        }
+      });
+    } catch (e) {}
+  }
   // 🔔 a new exam for this student
   if (name === 'tests' && cloud.role === 'student' && cloud.ready && currentUser && hadBefore) {
     try {
@@ -3956,7 +3969,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261216222910';
+var APP_BUILD = '20261216225507';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -20917,6 +20930,7 @@ function showSolutions(show, msg) {
 function renderSheetBlock(sub) {
   var box = document.getElementById('sheet-block');
   if (!box || !currentUser) return;
+  sub = DB.get(K.S).find(function(x) { return x.id === sub.id; }) || sub;       // the newest copy (the teacher's "allow upload" is in it)
   var t = DB.get(K.T).find(function(x) { return x.id === sub.testId; });
   var hasSubj = (sub.evaluations || []).some(function(e) { return e.format === 'Subjective'; });
   var paper = isPaperExam(t);
@@ -21057,7 +21071,7 @@ function renderAdminResultsContent(fromLoad) {
         ((s.evaluations || []).some(function(e) { return e.format === 'Subjective'; }) ? '<button type="button" onclick="openManualMarks(\'' + escA(s.id) + '\')" class="btn btn-amber btn-xs">✍️ Give marks</button>' : '') +
         (meta ? '<button type="button" onclick="viewStudentSheet(\'' + escA(s.id) + '\')" class="btn btn-slate btn-xs">📎 Sheet</button>' : '') +
         (meta && s.sheetReport ? '<button type="button" onclick="examDownloadChecked(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs">📄 Checked copy</button>' : '') +
-        (subjective && !meta ? '<button type="button" onclick="reopenSheetUpload(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs" title="Let the student upload the answer sheet (24 hours)">⏰ Allow upload</button>' : '') +
+        (subjective ? '<button type="button" onclick="reopenSheetUpload(\'' + escA(s.id) + '\')" class="btn btn-blue btn-xs" title="Let the student upload the answer sheet again (48 hours) — the student gets a message">⏰ ' + (meta ? 'Allow re-upload' : 'Allow upload') + '</button>' : '') +
         '<button type="button" onclick="sendResultWA(\'' + escA(s.id) + '\')" class="btn btn-green btn-xs">📲</button>' +
         '<button type="button" id="rt-' + escA(s.id) + '" onclick="allowRetake(\'' + escA(s.id) + '\')" class="btn btn-red btn-xs">🔄 Retake</button>' +
       '</div></td></tr>';
@@ -21142,9 +21156,10 @@ function saveAiKey() {
 function reopenSheetUpload(subId) {
   var subs = DB.get(K.S), s = subs.find(function(x) { return x.id === subId; });
   if (!s) return;
-  s.sheetOpenUntil = Date.now() + 24 * 3600000;
+  s.sheetOpenUntil = Date.now() + 48 * 3600000;
   DB.set(K.S, subs);
-  showToast(s.studentName + ' can upload the answer sheet until ' + fmtDateTime(s.sheetOpenUntil) + ' (Exams → the test → Upload).', 'success');
+  showToast('✅ ' + s.studentName + ' can upload the answer sheet again until ' + fmtDateTime(s.sheetOpenUntil) + '. The student is told on the phone.', 'success');
+  try { pushSend(pushIds(function(u) { return u.id === s.studentId; }), '📎 Upload your answer sheet', 'Your teacher has opened the upload for "' + (s.testTitle || 'your exam') + '" again. Open the app → Exams → the test → upload your PDF (until ' + fmtDateTime(s.sheetOpenUntil) + ').', 'tests', 'sheetopen_' + String(s.id).replace(/[^A-Za-z0-9_]/g, '')); } catch (e) {}
   renderAdminResultsContent();
 }
 

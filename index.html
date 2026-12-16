@@ -3969,7 +3969,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261216225507';
+var APP_BUILD = '20261216230244';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7702,7 +7702,7 @@ function renderStudentDashContent(live) {
   var html = !gate ? '' : (studentTab === gate.tab ? gate.html
     : '<div class="card" style="border:2px solid #dc2626; background:rgba(220,38,38,0.12); color:#fecaca; padding:10px 14px;">🔒 Your portal is locked — only <b>Assessment</b> and <b>Fees</b> open. <button type="button" class="btn btn-red btn-sm" style="margin-left:6px;" onclick="setStudentTab(\'hw\')">📒 Go to Assessment</button></div>');
   if (!gate) html = asmtRemindHtml() + feeRemindHtml() + html;
-  html = wrongPdfHtml() + html;                       // ❌ on every page until the right PDF is in         // 💳 the fee reminder (10th–15th), every day until the fee is recorded
+  html = wrongPdfHtml() + stuSheetPendingHtml() + html;                       // ❌ on every page until the right PDF is in         // 💳 the fee reminder (10th–15th), every day until the fee is recorded
 
   if (studentTab === 'notices') {
     html += '<div class="page-title">📢 Notice Board</div>';
@@ -15428,7 +15428,7 @@ function studentExamCardHtml(t) {
   if (s.key === 'done') {
     var sub = s.sub;
     var pend = (sub.evaluations || []).some(function(e) { return e.pending; });
-    var paperUpload = isPaperExam(t) && ((Date.now() <= sheetDeadline(t, sub) && !sub.sheetReport) || !!(sub.sheetReport && sub.sheetReport.resubmit));
+    var paperUpload = isPaperExam(t) && (!sub.sheetReport || !!sub.sheetReport.resubmit);
     action =
       '<div style="margin-bottom:10px; padding:8px 12px; background:rgba(5,150,105,0.2); border:1px solid #059669; border-radius:8px; font-size:0.84rem; color:#6ee7b7;">✅ Submitted' +
         (isPaperExam(t) && pend && !sub.sheetReport ? ' — <span style="color:#fcd34d;">marks after the teacher checks your answer sheet</span>' : ' — Score: <b>' + sub.score + ' / ' + sub.maxScore + '</b>' + (sub.sheetReport ? ' • <b>' + esc(gradeLabel(sub.sheetReport.percent)) + '</b>' : '') + (pend ? ' <span style="color:#fcd34d;">(written part will be reviewed)</span>' : '')) + '</div>' +
@@ -15444,6 +15444,10 @@ function studentExamCardHtml(t) {
       '<div style="font-size:0.74rem; color:var(--text-muted); margin-top:6px; text-align:center;">This button turns into ▶ START EXAM at that time</div>';
   } else if (s.key === 'closed') {
     action = '<button type="button" class="btn btn-slate btn-block" disabled>Exam closed</button>';
+    // ✍️ a written exam that the student could not submit on screen: the answer sheet can still be uploaded (marked late)
+    if (isPaperExam(t)) action += '<div style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(139,92,246,0.14); border:1px solid #8b5cf6; color:#ddd6fe; font-size:0.86rem;">' +
+      '📎 Wrote the exam in your notebook but could not submit? Upload your answer sheet PDF here — it goes to your teacher marked <b>late</b>.' +
+      '<button type="button" class="btn btn-purple btn-block blink-live" style="margin-top:8px;" onclick="stuLateSheetStart(\'' + escA(t.id) + '\')">📤 Upload my Answer Sheet (PDF)</button></div>';
   } else {
     action = '<button type="button" class="btn btn-slate btn-block" disabled>⏳ Submitting your exam…</button>';
   }
@@ -20944,12 +20948,13 @@ function renderSheetBlock(sub) {
     // the teacher asked to correct the mistakes and upload again
     var redoAsked = !!(rep && rep.resubmit);
     var redone = !!(redoAsked && meta && Number(meta.uploadedAt || 0) > Number(rep.checkedAt || 0));
-    var open = Date.now() <= deadline || (redoAsked && !redone);
+    var open = Date.now() <= deadline || (redoAsked && !redone) || !meta;      // never uploaded: the upload stays open (marked late)
+    var lateNow = !meta && Date.now() > deadline;
     var html = '<div class="card" style="margin-bottom:14px; border-left:4px solid #8b5cf6;"><h3 style="margin:0 0 6px 0;">📎 Your Answer Sheet</h3>';
     if (redoAsked && !redone) html += '<div class="blink-live" style="background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; margin-bottom:10px; color:#fde68a;"><b>🔁 Your teacher wants you to correct your mistakes.</b><br><span style="font-size:0.86rem;">Read the mistakes and hints above, solve those questions again in your notebook, then upload the corrected pages.</span></div>';
     else if (redone) html += '<p style="margin:0 0 8px 0; color:#6ee7b7;">✅ Corrected sheet uploaded on ' + fmtDateTime(meta.uploadedAt) + '. Your teacher will check it again.</p>';
     else if (meta) html += '<p style="margin:0 0 8px 0; color:#6ee7b7;">✅ Uploaded: <b>' + esc(meta.name || 'answer sheet') + '</b> (' + (meta.pages ? meta.pages + ' page(s)' : 'PDF') + ') on ' + fmtDateTime(meta.uploadedAt) + '. Your teacher will check it and give your marks.</p>';
-    else if (open) html += '<p style="margin:0 0 8px 0; color:#cbd5e1; font-size:0.9rem;">Upload the pages you wrote in your notebook — a <b>PDF</b>, or just <b>take photos of the pages</b> (the app makes the PDF). Upload before <b>' + fmtDateTime(deadline) + '</b>.' + (paper ? '<br><span style="color:#fcd34d;">The answers and full solutions open as soon as your sheet is uploaded.</span>' : '') + '</p>';
+    else if (open) html += '<p style="margin:0 0 8px 0; color:#cbd5e1; font-size:0.9rem;">Upload the pages you wrote in your notebook — a <b>PDF</b>, or just <b>take photos of the pages</b> (the app makes the PDF). ' + (lateNow ? '<b style="color:#fca5a5;">The upload time ended on ' + fmtDateTime(deadline) + ' — you can still upload now, it will be marked LATE.</b>' : 'Upload before <b>' + fmtDateTime(deadline) + '</b>.') + (paper ? '<br><span style="color:#fcd34d;">The answers and full solutions open as soon as your sheet is uploaded.</span>' : '') + '</p>';
     else html += '<p style="margin:0; color:var(--text-muted);">The time for uploading the answer sheet is over.</p>';
     if (open) html += '<button type="button" class="btn ' + (meta && !(redoAsked && !redone) ? 'btn-slate' : 'btn-purple blink-live') + '" onclick="openSheetUpload(\'' + escA(sub.id) + '\')">' + (redoAsked && !redone ? '📤 Upload corrected sheet' : (meta ? '🔁 Replace answer sheet' : '📤 Upload Answer Sheet')) + '</button>';
     box.innerHTML = html + '</div>';
@@ -20979,6 +20984,48 @@ function paperUnlockState(t, sub, uploaded, correction) {
   else if (!r.sol) { r.msg = '🔒 The question paper is open (download it above). The full solutions open at ' + fmtDateTime(sAt) + ' (when the PDF upload time is over for everyone).'; r.next = sAt; }
   return r;
 }
+// 📎 a written exam is submitted but the answer-sheet PDF is NOT uploaded: a card on the student's home page with the upload button
+var stuSheetCache = {};            // subId → the uploaded sheet's record, or null = nothing uploaded
+function stuSheetPendingHtml() {
+  if (cloud.role !== 'student' || !currentUser || examState) return '';
+  var list = [], ask = [];
+  DB.get(K.S).forEach(function(s) {
+    if (s.studentId !== currentUser.id || s.sheetReport) return;
+    var t = DB.get(K.T).find(function(x) { return x.id === s.testId; });
+    if (!t || !isPaperExam(t)) return;
+    if (stuSheetCache[s.id] === undefined) { ask.push(s); return; }
+    if (stuSheetCache[s.id] === null) list.push({ s: s, t: t });
+  });
+  ask.forEach(function(s) {
+    stuSheetCache[s.id] = false;           // asking
+    FBAPI.sheetGet(s.testId + '_' + currentUser.id).then(function(m) { stuSheetCache[s.id] = m || null; }).catch(function() { stuSheetCache[s.id] = null; })
+      .then(function() { if (cloud.role === 'student' && (studentTab === 'home' || studentTab === 'tests')) renderStudentDashContent(true); });
+  });
+  return list.map(function(x) {
+    var late = Date.now() > sheetDeadline(x.t, x.s);
+    return '<div class="card" style="border:2px solid #8b5cf6; background:rgba(139,92,246,0.14); color:#ddd6fe; margin-bottom:12px;">' +
+      '<div style="font-size:1.02rem; font-weight:900;">📎 Upload your answer sheet</div>' +
+      '<div style="margin-top:4px; font-size:0.9rem;"><b>' + esc(x.t.title) + '</b> — your answer-sheet PDF is <b>not uploaded</b> yet.' + (late ? ' The upload time is over, but you can still upload it now (it will be marked late).' : '') + '</div>' +
+      '<button type="button" class="btn btn-purple blink-live" style="margin-top:8px;" onclick="openSheetUpload(\'' + escA(x.s.id) + '\')">📤 Upload Answer Sheet (PDF)</button></div>';
+  }).join('');
+}
+// a written exam with no submission at all (the student could not submit): the record is made now, then the PDF picker opens
+var lateSheetBusy = false;
+async function stuLateSheetStart(testId) {
+  if (lateSheetBusy || cloud.role !== 'student' || !currentUser) return;
+  var t = DB.get(K.T).find(function(x) { return x.id === testId; });
+  if (!t || !isPaperExam(t)) return;
+  var have = DB.get(K.S).find(function(s) { return s.testId === testId && s.studentId === currentUser.id; });
+  if (have) { openSheetUpload(have.id); return; }
+  lateSheetBusy = true;
+  try {
+    var qs = prepareStudentPersonalizedQuestions(JSON.parse(JSON.stringify(t)));
+    var sub = await createSubmissionFromAttempt(t, qs, {}, 'late-upload', {});
+    openSheetUpload(sub.id);
+    if (studentTab === 'tests') renderStudentDashContent(true);
+  } catch (e) { showToast('Could not start the upload — check the internet and try again.', 'error'); }
+  lateSheetBusy = false;
+}
 function openSheetUpload(subId) {
   var sub = DB.get(K.S).find(function(s) { return s.id === subId; });
   if (!sub) return;
@@ -20986,8 +21033,12 @@ function openSheetUpload(subId) {
 }
 async function uploadSheetData(sub, data, name, pages) {
   var id = sub.testId + '_' + currentUser.id;
+  var tt = DB.get(K.T).find(function(x) { return x.id === sub.testId; }), fresh = DB.get(K.S).find(function(x) { return x.id === sub.id; }) || sub;
   var meta = { id: id, testId: sub.testId, studentId: currentUser.id, studentName: currentUser.fullName || '', kind: 'pdf', name: name, pages: pages || 0, uploadedAt: Date.now() };
+  if (tt && Date.now() > sheetDeadline(tt, fresh)) meta.late = true;        // after the upload time: the teacher sees "late"
   await FBAPI.sheetSave(meta, { id: id, testId: sub.testId, studentId: currentUser.id, pdf: data, pages: [] });
+  stuSheetCache[sub.id] = meta;
+  if (cloud.role === 'student' && (studentTab === 'home' || studentTab === 'tests')) setTimeout(function() { renderStudentDashContent(true); }, 600);
   thankAfterUpload('Answer sheet', (DB.get(K.T).find(function(x) { return x.id === sub.testId; }) || {}).title || '');
   renderSheetBlock(sub);
 }
@@ -21058,12 +21109,12 @@ function renderAdminResultsContent(fromLoad) {
     var meta = metas[s.studentId];
     var pend = (s.evaluations || []).some(function(e) { return e.pending; });
     var redo = meta && s.sheetReport && Number(meta.uploadedAt || 0) > Number(s.sheetReport.checkedAt || 0);
-    var sheetCell = subjective ? '<td>' + (meta ? '<span class="badge badge-easy">📎 Uploaded</span>' + (redo ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (s.sheetReport && s.sheetReport.resubmit ? '<br><span style="font-size:0.7rem; color:#fde68a;">asked to correct</span>' : '')) + (s.sheetReport ? '<br><span style="font-size:0.72rem; color:#fcd34d;">' + esc(s.sheetReport.grade) + (s.sheetReport.rank ? ' • #' + s.sheetReport.rank : '') + '</span>' : '') : '<span style="color:var(--text-muted); font-size:0.78rem;">—</span>') + '</td>' : '';
+    var sheetCell = subjective ? '<td>' + (meta ? '<span class="badge badge-easy">📎 Uploaded</span>' + (meta.late ? ' <span class="badge badge-hard">late</span>' : '') + (redo ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (s.sheetReport && s.sheetReport.resubmit ? '<br><span style="font-size:0.7rem; color:#fde68a;">asked to correct</span>' : '')) + (s.sheetReport ? '<br><span style="font-size:0.72rem; color:#fcd34d;">' + esc(s.sheetReport.grade) + (s.sheetReport.rank ? ' • #' + s.sheetReport.rank : '') + '</span>' : '') : '<span style="color:var(--text-muted); font-size:0.78rem;">—</span>') + '</td>' : '';
     return '<tr>' +
       '<td><b>' + esc(s.studentName) + '</b><br><span style="font-size:0.74rem; color:var(--text-muted);">ID: ' + esc(s.studentId) + '</span></td>' +
       '<td>' + esc(s.testTitle) + '</td>' +
       '<td style="color:#34d399; font-weight:800;">' + s.score + ' / ' + s.maxScore + (pend ? '<br><span style="font-size:0.7rem; color:#fcd34d;">written part pending</span>' : '') + '</td>' +
-      '<td style="font-size:0.78rem;">' + esc(s.submittedAt) + (Number(s.warnings) > 0 ? '<br><span class="badge badge-hard">⚠ ' + s.warnings + ' warning(s)</span>' : '') + (s.endedBy === 'violations' || s.endedBy === 'left-exam' ? '<br><span style="color:#fca5a5; font-size:0.72rem;">auto-submitted</span>' : '') + '</td>' +
+      '<td style="font-size:0.78rem;">' + esc(s.submittedAt) + (Number(s.warnings) > 0 ? '<br><span class="badge badge-hard">⚠ ' + s.warnings + ' warning(s)</span>' : '') + (s.endedBy === 'violations' || s.endedBy === 'left-exam' ? '<br><span style="color:#fca5a5; font-size:0.72rem;">auto-submitted</span>' : '') + (s.endedBy === 'late-upload' ? '<br><span style="color:#fcd34d; font-size:0.72rem;">📎 sheet uploaded without the on-screen exam</span>' : '') + '</td>' +
       sheetCell +
       '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
         '<button type="button" onclick="viewSubmissionDetail(\'' + escA(s.id) + '\')" class="btn btn-teal btn-xs">📄 Result</button>' +

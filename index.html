@@ -3969,7 +3969,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261217000331';
+var APP_BUILD = '20261218222955';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -8769,6 +8769,7 @@ function renderAdminFeesContent() {
         '<td><div class="month-mini-grid">' + grid + '</div></td>' +
         '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
           '<button type="button" onclick="openFeeCollectionModal(\'' + escA(u.id) + '\')" class="btn btn-green btn-xs">💳 Fee</button>' +
+          (nc === '#f87171' || nc === '#fbbf24' ? '<button type="button" onclick="feeWaOpen(\'' + escA(u.id) + '\', \'' + collYm + '\')" class="btn btn-teal btn-xs" title="WhatsApp the guardian about the unpaid fee">📲 WhatsApp</button>' : '') +
           '<button type="button" onclick="openStudentPaymentsModal(\'' + escA(u.id) + '\')" class="btn btn-slate btn-xs" title="Payments &amp; receipts">🧾</button>' +
         '</div></td>' +
       '</tr>';
@@ -12145,6 +12146,18 @@ function whatsappFeeLink(fee, number) {
 // Business API). So: everybody of a class in ONE list with their own message ready; "▶ Send next" opens the next
 // chat with the message written — press Send in WhatsApp, come back, tap again. Private students are kept apart.
 function isPrivateStu(u) { return /private/i.test([u.batchNo, u.studentClass, u.batch, u.batchTime].join(' ')); }
+// 💳 WhatsApp to the guardian about an unpaid fee (opens WhatsApp with the message ready)
+function feeWaMsg(u, ym) {
+  var c = cloud.sirName || (typeof stuAiCfg === 'function' ? stuAiCfg().sirName : '') || 'Sir';
+  return 'Dear Guardian,\n💳 The fee of *' + (u.fullName || '') + '* (' + (u.studentClass || u.batch || '') + ') for *' + ymLabel(ym) + '* is not paid yet' + (Number(u.monthlyFee) > 0 ? ' (' + fmtINR(u.monthlyFee) + ')' : '') + '. Please pay it as soon as possible.\n\nThank you,\n' + c + ' — A Complete Solution of Mathematics';
+}
+function feeWaOpen(sid, ym) {
+  var u = DB.get(K.U).find(function(x) { return x.id === sid; });
+  if (!u) return;
+  var n = formatWA(cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''));
+  if (!n) { showToast('No guardian WhatsApp / phone number saved for ' + (u.fullName || sid) + '. Add it in the student\'s profile.', 'error'); return; }
+  window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(feeWaMsg(u, ym)), '_blank');
+}
 function waNumOf(u, to) {
   var g = cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''), s = cleanPhone(u.whatsapp || u.id);
   return to === 's' ? s : (g || s);
@@ -17027,7 +17040,7 @@ function openFeeRemindModal() {
   var fr = feeRemindList(), c = feeCfg();
   var rows = fr.list.map(function(u) {
     return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid #1e293b;"><span><b>' + esc(u.fullName || u.id) + '</b><br><span style="font-size:0.74rem; color:var(--text-muted);">' + esc(u.studentClass || u.batch || '') + ' • ₹' + Number(u.monthlyFee || 0) + '</span></span>' +
-      '<button type="button" class="btn btn-green btn-xs" onclick="closeModal(); openFeeCollectionModal(\'' + escA(u.id) + '\')">💳 Record fee</button></div>';
+      '<span style="display:flex; gap:5px;"><button type="button" class="btn btn-teal btn-xs" onclick="feeWaOpen(\'' + escA(u.id) + '\', \'' + fr.ym + '\')">📲 WhatsApp</button><button type="button" class="btn btn-green btn-xs" onclick="closeModal(); openFeeCollectionModal(\'' + escA(u.id) + '\')">💳 Record fee</button></span></div>';
   }).join('');
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><h3 style="margin:0;">💳 Fee reminder' + (fr.ym ? ' — ' + esc(ymLabel(fr.ym)) : '') + '</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +

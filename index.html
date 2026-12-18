@@ -3969,7 +3969,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261218222955';
+var APP_BUILD = '20261218224102';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -8769,7 +8769,7 @@ function renderAdminFeesContent() {
         '<td><div class="month-mini-grid">' + grid + '</div></td>' +
         '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
           '<button type="button" onclick="openFeeCollectionModal(\'' + escA(u.id) + '\')" class="btn btn-green btn-xs">💳 Fee</button>' +
-          (nc === '#f87171' || nc === '#fbbf24' ? '<button type="button" onclick="feeWaOpen(\'' + escA(u.id) + '\', \'' + collYm + '\')" class="btn btn-teal btn-xs" title="WhatsApp the guardian about the unpaid fee">📲 WhatsApp</button>' : '') +
+          (nc === '#f87171' || nc === '#fbbf24' ? '<button type="button" onclick="feeWaOpen(\'' + escA(u.id) + '\', \'' + collYm + '\')" class="btn btn-teal btn-xs" title="WhatsApp the guardian (the QR is copied — paste it)">📲 WhatsApp</button><button type="button" onclick="feeWaShare(\'' + escA(u.id) + '\', \'' + collYm + '\')" class="btn btn-slate btn-xs" title="Share the QR picture + message (choose WhatsApp)">📎 QR</button>' : '') +
           '<button type="button" onclick="openStudentPaymentsModal(\'' + escA(u.id) + '\')" class="btn btn-slate btn-xs" title="Payments &amp; receipts">🧾</button>' +
         '</div></td>' +
       '</tr>';
@@ -12151,12 +12151,42 @@ function feeWaMsg(u, ym) {
   var c = cloud.sirName || (typeof stuAiCfg === 'function' ? stuAiCfg().sirName : '') || 'Sir';
   return 'Dear Guardian,\n💳 The fee of *' + (u.fullName || '') + '* (' + (u.studentClass || u.batch || '') + ') for *' + ymLabel(ym) + '* is not paid yet' + (Number(u.monthlyFee) > 0 ? ' (' + fmtINR(u.monthlyFee) + ')' : '') + '. Please pay it as soon as possible.\n\nThank you,\n' + c + ' — A Complete Solution of Mathematics';
 }
-function feeWaOpen(sid, ym) {
+// the payment QR as a PNG file (the one saved in 💳 Payment settings)
+async function feeQrBlob() {
+  var src = DB.getPayConfig().qrDataUrl;
+  if (!src) return null;
+  var im = await new Promise(function(res) { var i = new Image(); i.onload = function() { res(i); }; i.onerror = function() { res(null); }; i.src = src; });
+  if (!im) return null;
+  var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+  var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0);
+  return await new Promise(function(res) { c.toBlob(res, 'image/png'); });
+}
+// WhatsApp opens on the guardian's chat with the message; the QR is copied, so it is pasted into the chat in one touch (Ctrl+V / long-press → Paste).
+// (WhatsApp does not let a web link attach a picture by itself.)
+async function feeWaOpen(sid, ym) {
   var u = DB.get(K.U).find(function(x) { return x.id === sid; });
   if (!u) return;
   var n = formatWA(cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''));
   if (!n) { showToast('No guardian WhatsApp / phone number saved for ' + (u.fullName || sid) + '. Add it in the student\'s profile.', 'error'); return; }
+  var copied = false;
+  try {
+    var b = await feeQrBlob();
+    if (b && navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); copied = true; }
+  } catch (e) {}
   window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(feeWaMsg(u, ym)), '_blank');
+  showToast(copied ? '📋 Your payment QR is copied — in the WhatsApp chat press Paste, then Send.' : (DB.getPayConfig().qrDataUrl ? 'WhatsApp opened. (The QR could not be copied here — use the 📎 button to send the QR.)' : 'WhatsApp opened. (No payment QR is saved in the Payment settings yet.)'), 'success');
+}
+// 📎 phone: the share sheet with the QR picture + the message attached — choose WhatsApp and the guardian's chat
+async function feeWaShare(sid, ym) {
+  var u = DB.get(K.U).find(function(x) { return x.id === sid; });
+  if (!u) return;
+  try {
+    var b = await feeQrBlob();
+    if (!b) { showToast('No payment QR is saved in the Payment settings yet.', 'error'); return; }
+    var file = new File([b], 'ACSM-payment-QR.png', { type: 'image/png' }), data = { files: [file], text: feeWaMsg(u, ym) };
+    if (navigator.canShare && navigator.canShare(data)) await navigator.share(data);
+    else showToast('This device cannot attach the picture from here — use the 📲 WhatsApp button and paste the QR.', 'error');
+  } catch (e) { /* cancelled */ }
 }
 function waNumOf(u, to) {
   var g = cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''), s = cleanPhone(u.whatsapp || u.id);
@@ -17040,7 +17070,7 @@ function openFeeRemindModal() {
   var fr = feeRemindList(), c = feeCfg();
   var rows = fr.list.map(function(u) {
     return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid #1e293b;"><span><b>' + esc(u.fullName || u.id) + '</b><br><span style="font-size:0.74rem; color:var(--text-muted);">' + esc(u.studentClass || u.batch || '') + ' • ₹' + Number(u.monthlyFee || 0) + '</span></span>' +
-      '<span style="display:flex; gap:5px;"><button type="button" class="btn btn-teal btn-xs" onclick="feeWaOpen(\'' + escA(u.id) + '\', \'' + fr.ym + '\')">📲 WhatsApp</button><button type="button" class="btn btn-green btn-xs" onclick="closeModal(); openFeeCollectionModal(\'' + escA(u.id) + '\')">💳 Record fee</button></span></div>';
+      '<span style="display:flex; gap:5px;"><button type="button" class="btn btn-teal btn-xs" onclick="feeWaOpen(\'' + escA(u.id) + '\', \'' + fr.ym + '\')">📲 WhatsApp</button><button type="button" class="btn btn-slate btn-xs" onclick="feeWaShare(\'' + escA(u.id) + '\', \'' + fr.ym + '\')" title="Share the QR picture + message">📎 QR</button><button type="button" class="btn btn-green btn-xs" onclick="closeModal(); openFeeCollectionModal(\'' + escA(u.id) + '\')">💳 Record fee</button></span></div>';
   }).join('');
   document.getElementById('row-editor-body').innerHTML =
     '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><h3 style="margin:0;">💳 Fee reminder' + (fr.ym ? ' — ' + esc(ymLabel(fr.ym)) : '') + '</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +

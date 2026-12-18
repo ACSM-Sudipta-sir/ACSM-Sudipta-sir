@@ -3265,16 +3265,34 @@ function autoMath(s) {
 }
 var TEX_BARE_RE = /\\[a-zA-Z]+|\\[,;!]|[A-Za-z0-9)\]}'][_^]|[_^]\{/;
 // bare LaTeX in a piece of plain text → \( … \) around each whole formula (several words long if needed)
+// spaces inside {..} of a command and between \begin..\end are hidden for a moment, so \text{if x} and matrices stay ONE piece
+function texMaskSpaces(t) {
+  var out = '', depth = 0, i, ch;
+  t = t.replace(/\\begin\{([a-zA-Z*]+)\}[\s\S]*?\\end\{\1\}/g, function(m) { return m.replace(/\s/g, '\u0001'); });
+  for (i = 0; i < t.length; i++) {
+    ch = t.charAt(i);
+    if (ch === '\\' && (t.charAt(i + 1) === '{' || t.charAt(i + 1) === '}')) { out += ch + t.charAt(i + 1); i++; continue; }
+    if (ch === '{' && (depth > 0 || /\\[a-zA-Z]+\*?\s*$/.test(out.slice(-40)))) depth++;
+    else if (ch === '}' && depth > 0) depth--;
+    else if (depth > 0 && /\s/.test(ch)) ch = '\u0001';
+    out += ch;
+  }
+  return out;
+}
 function wrapBareTex(t) {
   if (!TEX_BARE_RE.test(t)) return t;
+  return wrapBareTex2(texMaskSpaces(t)).replace(/\u0001/g, ' ');
+}
+function wrapBareTex2(t) {
   var FN = /(^|[^\\a-zA-Z])(sin|cos|tan|cot|sec|cosec|csc|log|ln|lim|exp|max|min|det)(?![a-zA-Z])/g;
   var isTex = function(w) { return TEX_BARE_RE.test(w); };
   var isMathy = function(w) {
     if (isTex(w)) return true;
     if (/^[A-Za-z]$/.test(w)) return true;                                  // a single letter (x, a, n …)
-    var strip = w.replace(/\\[a-zA-Z]+|\\[,;:! ]/g, '').replace(FN, '$1').replace(/(^|[^A-Za-z])d[a-z](?![A-Za-z])/g, '$1');   // \, spaces, dx / dy
+    if (w === '\\') return true;                                            // "\ " (a space in LaTeX)
+    var strip = w.replace(/\\(?:text|mathrm|operatorname)\{[^{}]*\}/g, '').replace(/\\[a-zA-Z]+|\\[,;:! {}]/g, '').replace(FN, '$1').replace(/(^|[^A-Za-z])d[a-z](?![A-Za-z])/g, '$1');   // \, spaces, dx / dy
     if (/[A-Za-zঀ-৿]{2,}/.test(strip)) return false;               // a word ("is", "the", "wrong") ends the formula
-    return /^[A-Za-z0-9.,=+\-−*×÷\/<>≤≥(){}\[\]|^_'!:;&√π°]*$/.test(strip);
+    return /^[A-Za-z0-9.,=+\-−*×÷\/<>≤≥(){}\[\]|^_'!:;&√π°\u0001]*$/.test(strip);
   };
   var parts = t.split(/(\s+)/), out = [], i = 0;
   while (i < parts.length) {
@@ -3298,7 +3316,8 @@ function wrapBareTex(t) {
     var cnt = function(str, ch) { return str.split(ch).length - 1; };
     while (grp.charAt(0) === '(' && cnt(grp, '(') > cnt(grp, ')')) { pre += '('; grp = grp.slice(1); }
     while (grp.slice(-1) === ')' && cnt(grp, ')') > cnt(grp, '(')) { post = ')' + post; grp = grp.slice(0, -1); }
-    if (cnt(grp, '{') !== cnt(grp, '}') || !grp.trim()) { out.push(pre + grp + post); continue; }   // broken braces: left as written
+    var grpB = grp.replace(/\\[{}]/g, '');
+    if (cnt(grpB, '{') !== cnt(grpB, '}') || !grp.trim()) { out.push(pre + grp + post); continue; }   // broken braces: left as written
     grp = grp.replace(FN, function(mm, a, f) { return a + (f === 'cosec' ? '\\operatorname{cosec}' : '\\' + f) + ' '; })
       .replace(/\\cosec(?![a-zA-Z])/g, '\\operatorname{cosec}');
     out.push(pre + '\\(' + grp + '\\)' + post);
@@ -3969,7 +3988,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261218225210';
+var APP_BUILD = '20261219004305';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -6235,7 +6254,7 @@ function openComplaint(subId, qNo) {
   document.getElementById('row-editor-body').innerHTML =
     '<h3 style="margin:0 0 6px 0;">🚩 Report a problem — Question ' + ev.qNo + '</h3>' +
     '<div style="border:1px solid #334155; border-radius:10px; padding:8px 10px; margin-bottom:10px; color:#fff; font-size:0.88rem;">' + mx(ev.questionText) + '</div>' +
-    '<div style="font-size:0.82rem; margin-bottom:10px;">👤 Your answer: <b>' + mx(ev.studentAnswer) + '</b><br>🎯 Marked right answer: <b>' + mx(ev.directAnswer) + '</b></div>' +
+    '<div style="font-size:0.82rem; margin-bottom:10px;">👤 Your answer: <b>' + mxa(ev.studentAnswer) + '</b><br>🎯 Marked right answer: <b>' + mxa(ev.directAnswer) + '</b></div>' +
     '<label class="label">What is the problem?</label>' +
     Object.keys(CMP_REASONS).map(function(k, i) {
       return '<label style="display:flex; gap:8px; align-items:flex-start; margin:0 0 6px 0; font-size:0.86rem; cursor:pointer;"><input type="radio" name="cmp-reason" value="' + k + '"' + (i === 0 ? ' checked' : '') + '> ' + esc(CMP_REASONS[k]) + '</label>';
@@ -6367,7 +6386,7 @@ function cmpCardHtml(c) {
     '<div style="font-size:0.84rem; color:#fde68a; margin-bottom:6px;">🚩 ' + esc(CMP_REASONS[c.reason] || c.reason) + (c.note ? ' — <i style="color:#e2e8f0;">“' + mxa(c.note) + '”</i>' : '') + '</div>' +
     '<div style="color:#fff; font-size:0.9rem;">' + mx(q ? q.text : c.questionText) + '</div>' + (q ? qImgTag(q) : '') + opts +
     '<div style="font-size:0.82rem; margin-top:6px;">👤 Student\'s answer: <b>' + mx(ev ? ev.studentAnswer : c.studentAnswer) + '</b>' + (ev ? ' — <span style="color:' + (ev.isCorrect ? '#6ee7b7' : '#fca5a5') + ';">' + ev.awarded + ' / ' + ev.marks + '</span>' : '') + '</div>' +
-    (q && q.explanation ? '<div style="font-size:0.78rem; color:#94a3b8; margin-top:4px;">💡 ' + mx(q.explanation) + '</div>' : '') +
+    (q && q.explanation ? '<div style="font-size:0.78rem; color:#94a3b8; margin-top:4px;">💡 ' + mxa(q.explanation) + '</div>' : '') +
     (!f.q && !f.sub ? '<div style="font-size:0.78rem; color:#fca5a5; margin-top:6px;">This exam or result was deleted — you can only reply.</div>' : '') +
     actions + '</div>';
 }
@@ -6524,8 +6543,8 @@ function openTestQuestions(tid) {
       var c = k === Number(q.correct || 0);
       return '<span ' + (c ? 'title="The right answer"' : 'title="Make this the right answer" onclick="fixTestAnswer(\'' + escA(tid) + '\', ' + i + ', ' + k + ')"') + ' style="font-size:0.78rem; padding:2px 8px; border-radius:6px; ' + (c ? '' : 'cursor:pointer; ') + 'background:' + (c ? 'rgba(5,150,105,0.28); color:#6ee7b7; border:1px solid #059669;' : '#1e293b; color:#cbd5e1;') + '">' + (c ? '✔ ' : '') + String.fromCharCode(65 + k) + ') ' + mx(o) + '</span>';
     }).join('') + '</div>' + keyWarnHtml(q, 'fixTestAnswer(\'' + escA(tid) + '\', ' + i + ', ' + (keyCheck(q) || {}).k + ')') : '';
-    var ans = q.answerText ? '<div style="margin-top:5px; font-size:0.78rem; color:#c4b5fd;"><b>Answer:</b> ' + mx(q.answerText) + '</div>' : '';
-    if (q.explanation) ans += '<div style="margin-top:5px; font-size:0.76rem; color:#94a3b8;">💡 ' + mx(q.explanation) + '</div>';
+    var ans = q.answerText ? '<div style="margin-top:5px; font-size:0.78rem; color:#c4b5fd;"><b>Answer:</b> ' + mxa(q.answerText) + '</div>' : '';
+    if (q.explanation) ans += '<div style="margin-top:5px; font-size:0.76rem; color:#94a3b8;">💡 ' + mxa(q.explanation) + '</div>';
     var d = q.difficulty || 'Medium';
     return '<div style="border:1px solid #334155; border-radius:10px; padding:10px 12px; margin-bottom:8px; background:#0f172a;">' +
       '<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">' +
@@ -12286,33 +12305,58 @@ function waExamResults(tid) {
     var head = 'Dear Guardian,\n📝 *' + (t.title || 'Online exam') + '*' + (t.startAtMs ? ' (' + fmtDateShort(localDateStr(new Date(t.startAtMs))) + ')' : '') + '\n👤 ' + (u.fullName || '') + '\n';
     if (s) {
       var pend = (s.evaluations || []).some(function(e) { return e.pending; });
-      if (pend && isPaperExam(t)) return { u: u, tag: 'done', badge: '<span class="badge badge-medium">checking</span>', msg: head + '📤 The answer sheet is submitted — marks will come after checking.' };
-      var pct = s.maxScore > 0 ? Math.round(s.score / s.maxScore * 100) : 0;
       var rk = ranked.findIndex(function(x) { return x.id === s.id; }) + 1;
-      return { u: u, tag: 'done', badge: '<span class="badge badge-easy">' + s.score + '/' + s.maxScore + '</span>', msg: head + '✅ Marks: *' + s.score + ' / ' + s.maxScore + '* (' + pct + '%)' + (rk ? '\n🏆 Rank: ' + rk + ' of ' + ranked.length : '') + (pct >= 80 ? '\n🌟 Very good — keep it up!' : (pct < 40 ? '\n📘 Needs more practice — please make sure your ward revises this chapter.' : '')) };
+      if (pend && isPaperExam(t) && !s.sheetReport) return { u: u, tag: 'done', badge: '<span class="badge badge-medium">checking</span>', msg: examGuardianMsg(s, u, 0, 0, true) };
+      return { u: u, tag: 'done', badge: '<span class="badge badge-easy">' + s.score + '/' + s.maxScore + '</span>', msg: examGuardianMsg(s, u, rk, ranked.length, true) };
     }
     return { u: u, tag: 'missed', badge: '<span class="badge badge-hard">' + (over ? 'missed' : 'not yet') + '</span>', msg: head + (over ? '❌ Your ward did *NOT* take this online exam. Every exam counts — please make sure the next one is taken.' : '⏳ Your ward has not taken this online exam yet.' + (t.endAtMs ? ' It closes ' + fmtDateTime(t.endAtMs) + '.' : '')) };
   });
   waOpen('Results — ' + (t.title || 'exam'), items, { key: 'ex_' + tid, tags: [['done', '✅ Took it'], ['missed', '❌ Did not take it']] });
 }
 // 📒 one assessment → every family (checked: %, grade • submitted • NOT submitted)
-function waHwReport() {
+// how much of the assessment the student TRIED (a question that is not "not tried" counts), in %; null when it is not known
+function hwTriedPct(f, t) {
+  if (!f || f.status !== 'checked') return null;
+  var rows = Array.isArray(f.qtable) ? f.qtable : [];
+  if (rows.length >= 1) {
+    var tried = 0; rows.forEach(function(r) { if (fbVerdictOf(r.verdict) !== 'skipped') tried++; });
+    return Math.round(tried / rows.length * 100);
+  }
+  var qn = t ? hwQuestionNumbers(t) : [];
+  if (qn.length >= 2) {
+    var sk = {}; (f.skipped || []).forEach(function(s) { hwNumsIn(s).forEach(function(n) { sk[n] = 1; }); });
+    return Math.round(qn.filter(function(n) { return !sk[n]; }).length / qn.length * 100);
+  }
+  return null;
+}
+function waHwReport(only) {
   var d = hwDetail; if (!d || !d.task) return;
   var t = d.task, k = HW_KINDS[hwKind(t)] || { title: 'Assessment' }, over = hwOverdue(t);
-  var items = hwStudentsOf(t).map(function(u) {
+  var items = hwStudentsOf(t).filter(function(u) { return !only || u.id === only; }).map(function(u) {
     var s = d.subs[u.id], f = d.fb[u.id];
     var head = 'Dear Guardian,\n📒 *' + k.title + ': ' + (t.title || '') + '*\n👤 ' + (u.fullName || '') + '\n';
     if (f && f.status === 'checked' && f.wrongPdf && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0))) {
       return { u: u, tag: 'missed', badge: '<span class="badge badge-hard">wrong PDF</span>', msg: head + '❌ Your ward sent a *different PDF* — not the questions of this assessment. Please make sure the right assessment is done and sent now.\n' + WRONG_PDF_WARN };
     }
     if (f && f.status === 'checked') {
-      var p = hwPct(f, t), g = hwGrade(p);
-      return { u: u, tag: 'done', badge: '<span class="badge badge-easy">' + (p !== null ? p + '%' : 'checked') + '</span>', msg: head + '✅ Checked' + (g ? ' — Result: *' + g.label.replace(/^\S+\s/, '') + '*' : '') + (f.marks !== null && f.marks !== undefined && f.maxMarks ? '\n📊 Marks: ' + f.marks + ' / ' + f.maxMarks : '') + (f.resubmit && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)) ? '\n✏️ Some answers must be fixed and sent again — the hints are in the app.' : '\n✅ All clear — nothing pending.') };
+      var p = hwPct(f, t), g = hwGrade(p), tp = hwTriedPct(f, t);
+      var open = !!(f.resubmit && !(s && Number(s.uploadedAt || 0) > Number(f.checkedAt || 0)));
+      var m = head + '\n';
+      if (tp !== null) {
+        m += 'In this assessment your ward has tried about *' + tp + '%* of the questions that were given.\n';
+        m += tp >= 90 ? '👏 Almost every question was attempted — well done!\n'
+          : tp >= 50 ? '📝 The remaining questions are still to be attempted. Please sit with your ward and make sure they are completed.\n'
+          : '⚠️ This is much less than expected. Please make sure your ward tries *all* the questions of the assessment seriously.\n';
+      } else m += '✅ The copy has been checked.\n';
+      if (g) m += '🏅 Result: *' + g.label.replace(/^\S+\s/, '') + '*' + (p !== null ? ' (' + p + '%)' : '') + '\n';
+      if (f.marks !== null && f.marks !== undefined && f.maxMarks) m += '📊 Marks: ' + f.marks + ' / ' + f.maxMarks + '\n';
+      m += open ? '\n✏️ Your ward has to correct the mistakes and send the copy again — the hints are in the student app. Kindly help with this.' : '\n✅ Nothing is pending for this assessment.';
+      return { u: u, tag: tp !== null && tp < 90 ? 'low' : 'done', badge: '<span class="badge ' + (tp !== null && tp < 50 ? 'badge-hard' : 'badge-easy') + '">' + (tp !== null ? tp + '% tried' : (p !== null ? p + '%' : 'checked')) + '</span>', msg: m };
     }
-    if (s) return { u: u, tag: 'done', badge: '<span class="badge badge-medium">submitted</span>', msg: head + '📤 Submitted on ' + fmtDateTime(s.uploadedAt) + (s.late ? ' (late)' : '') + ' — being checked.' };
-    return { u: u, tag: 'missed', badge: '<span class="badge badge-hard">' + (over ? 'not submitted' : 'pending') + '</span>', msg: head + (over ? '❌ *NOT submitted.* It was due ' + fmtDateTime(t.dueAtMs) + '. Please make sure it is done and uploaded now.' : '⏳ Not submitted yet' + (t.dueAtMs ? ' — due ' + fmtDateTime(t.dueAtMs) : '') + '.') };
+    if (s) return { u: u, tag: 'done', badge: '<span class="badge badge-medium">submitted</span>', msg: head + '\n📤 Your ward has submitted this assessment on ' + fmtDateTime(s.uploadedAt) + (s.late ? ' (after the due time)' : '') + '. It is being checked — we will inform you about the result.' };
+    return { u: u, tag: 'missed', badge: '<span class="badge badge-hard">' + (over ? 'not submitted' : 'pending') + '</span>', msg: head + '\n' + (over ? '❌ Your ward has *NOT submitted* this assessment' + (t.dueAtMs ? ' (it was due on ' + fmtDateTime(t.dueAtMs) + ')' : '') + '.\nRegular practice is the key to good marks in mathematics. Please make sure the assessment is done and uploaded in the student app as soon as possible.' : '⏳ This assessment has not been submitted yet' + (t.dueAtMs ? ' — the last time is ' + fmtDateTime(t.dueAtMs) : '') + '. Please remind your ward to complete it and upload it in the app.') };
   });
-  waOpen(k.title + ' — ' + (t.title || ''), items, { key: 'hw_' + t.id, tags: [['done', '✅ Submitted'], ['missed', '❌ Not submitted']] });
+  waOpen(k.title + ' — ' + (t.title || ''), items, { key: 'hw_' + t.id + (only ? '_' + only : ''), tags: [['done', '✅ Submitted / checked'], ['low', '⚠️ Tried less than 90%'], ['missed', '❌ Not submitted']] });
 }
 // ⚠️ everybody who MISSED work in the last N days (online exams not taken + assessment not submitted), in one list
 async function waMissedAll(days) {
@@ -13361,8 +13405,8 @@ function renderAdminInputQuestionContent() {
           '<button type="button" onclick="removePreviewQuestion(' + i + ')" class="btn btn-red btn-xs" style="margin-left:auto;" title="Remove from this upload">✕</button></div>' +
         '<div class="q-paper">' +
           '<div class="qp-q">' + mx(q.text) + '</div>' + optHtml +
-          (q.answerText ? '<div class="qp-ans"><b>Answer:</b> ' + mx(q.answerText) + '</div>' : '') +
-          (q.explanation ? '<div class="qp-sol"><div class="qp-sol-h">💡 Solution</div>' + mx(q.explanation) + '</div>' : '') +
+          (q.answerText ? '<div class="qp-ans"><b>Answer:</b> ' + mxa(q.answerText) + '</div>' : '') +
+          (q.explanation ? '<div class="qp-sol"><div class="qp-sol-h">💡 Solution</div>' + mxa(q.explanation) + '</div>' : '') +
         '</div>' +
         (notes.length ? '<div style="margin-top:6px; font-size:0.8rem; color:#fca5a5;">⚠ ' + esc(notes.join(' • ')) + '</div>' : '') +
         aiKeyBoxHtml(q, i) +
@@ -14345,7 +14389,7 @@ function renderAdminQBankContent() {
       var isC = (oIdx === Number(q.correct));
       return '<span style="font-size:0.74rem; padding:2px 8px; border-radius:6px; background:' + (isC ? 'rgba(5,150,105,0.28); color:#6ee7b7; border:1px solid #059669;' : '#1e293b; color:#cbd5e1;') + '">' + String.fromCharCode(65 + oIdx) + ') ' + mx(opt) + '</span>';
     }).join('') + '</div>' : '';
-    var ansHtml = q.answerText ? '<div style="margin-top:6px; font-size:0.76rem; color:#c4b5fd;"><b>Answer:</b> ' + mx(q.answerText) + '</div>' : '';
+    var ansHtml = q.answerText ? '<div style="margin-top:6px; font-size:0.76rem; color:#c4b5fd;"><b>Answer:</b> ' + mxa(q.answerText) + '</div>' : '';
     rowsHtml +=
       '<tr id="qrow-' + escA(q.id) + '"' + (qbSel[q.id] ? ' style="background:rgba(59,130,246,0.10);"' : '') + '>' +
         '<td style="width:34px;"><input type="checkbox" class="stu-chk" ' + (qbSel[q.id] ? 'checked' : '') + ' onchange="qbToggle(\'' + escA(q.id) + '\', this.checked)" title="Use in an exam"><div style="font-size:0.7rem; color:var(--text-muted); margin-top:4px; text-align:center;">' + ['E', 'M', 'H'][dRank(q)] + groupNo + '</div></td>' +
@@ -14358,7 +14402,7 @@ function renderAdminQBankContent() {
         '<td><div style="font-weight:600; color:#fff; font-size:0.88rem;">' + mx(q.text) + srcBadge(pyqTagOf(q)) + '</div>' +
           (q.needsFigure && !q.hasImage ? '<div style="margin-top:6px; padding:5px 8px; border-radius:8px; background:rgba(220,38,38,0.15); border:1px dashed #ef4444; font-size:0.76rem; color:#fca5a5;">🖼️ This question needs a picture' + (q.figureNote ? ': <i>' + esc(q.figureNote) + '</i>' : '') + ' — press <b>🖼️ Picture</b></div>' : '') +
           qImgTag(q) + optsHtml + (hasOpts ? keyWarnHtml(q, 'setQCorrect(\'' + escA(q.id) + '\', ' + (keyCheck(q) || {}).k + ')') : '') + ansHtml +
-          (q.explanation ? '<div style="margin-top:5px; font-size:0.74rem; color:#94a3b8;">💡 ' + mx(q.explanation) + '</div>' : '') + '</td>' +
+          (q.explanation ? '<div style="margin-top:5px; font-size:0.74rem; color:#94a3b8;">💡 ' + mxa(q.explanation) + '</div>' : '') + '</td>' +
         '<td style="width:90px;">' + Number(q.marks || 2) + ' marks</td>' +
         '<td style="width:120px;"><div style="display:flex; flex-direction:column; gap:5px;">' +
           '<button type="button" onclick="openEditQuestionModal(\'' + escA(q.id) + '\')" class="btn btn-amber btn-xs">✏️ Edit</button>' +
@@ -15505,10 +15549,8 @@ function studentExamCardHtml(t) {
       '<div style="font-size:0.74rem; color:var(--text-muted); margin-top:6px; text-align:center;">This button turns into ▶ START EXAM at that time</div>';
   } else if (s.key === 'closed') {
     action = '<button type="button" class="btn btn-slate btn-block" disabled>Exam closed</button>';
-    // ✍️ a written exam that the student could not submit on screen: the answer sheet can still be uploaded (marked late)
-    if (isPaperExam(t)) action += '<div style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(139,92,246,0.14); border:1px solid #8b5cf6; color:#ddd6fe; font-size:0.86rem;">' +
-      '📎 Wrote the exam in your notebook but could not submit? Upload your answer sheet PDF here — it goes to your teacher marked <b>late</b>.' +
-      '<button type="button" class="btn btn-purple btn-block blink-live" style="margin-top:8px;" onclick="stuLateSheetStart(\'' + escA(t.id) + '\')">📤 Upload my Answer Sheet (PDF)</button></div>';
+    // ✍️ a written exam: the answer sheet cannot be uploaded after the time — only when the teacher allows it (then the card on the Home page opens)
+    if (isPaperExam(t)) action += '<div style="margin-top:10px; padding:8px 12px; border-radius:10px; background:rgba(127,29,29,0.25); border:1px solid #7f1d1d; color:#fecaca; font-size:0.82rem;">🔒 The exam time and the PDF upload time are over. The answer sheet cannot be uploaded now. If you have a genuine reason, talk to your teacher — only the teacher can open the upload again.</div>';
   } else {
     action = '<button type="button" class="btn btn-slate btn-block" disabled>⏳ Submitting your exam…</button>';
   }
@@ -17875,6 +17917,7 @@ function renderHwDetail() {
         (s && s.fileUrl ? '<a class="btn btn-slate btn-xs" href="' + escA(s.fileUrl) + '" target="_blank" rel="noopener" title="Open in Google Drive">📂 Drive</a>' : '') +
         (f ? '<button type="button" class="btn btn-teal btn-xs" onclick="openHwFeedbackView(\'' + escA(u.id) + '\')">👁 View</button><button type="button" class="btn btn-blue btn-xs" onclick="hwFeedbackPdf([\'' + escA(u.id) + '\'])">📄 PDF</button>' : '') +
         '<button type="button" class="btn btn-amber btn-xs" onclick="openHwFeedbackModal(\'' + escA(u.id) + '\')">✍️ Feedback</button>' +
+        '<button type="button" class="btn btn-green btn-xs" onclick="waHwReport(\'' + escA(u.id) + '\')" title="Message the guardian of this student on WhatsApp">📲 Guardian</button>' +
         (s ? '<button type="button" class="btn btn-red btn-xs" onclick="hwTeacherDeleteSub(\'' + escA(u.id) + '\')" title="A wrong PDF: delete it — the student can upload the right one (also after the closing time)">🗑️ Delete PDF</button>' : '') +
       '</div></td></tr>';
   }).join('') || '<tr><td colspan="5" style="text-align:center; padding:20px; color:var(--text-muted);">No active students in this class.</td></tr>';
@@ -20690,7 +20733,7 @@ function renderSubmissionResultScreen(sub) {
         '<span style="font-weight:800; color:#fcd34d;">Question ' + ev.qNo + ' (' + esc(ev.format || 'MCQ') + ')' + (ev.difficulty ? ' ' + diffBadge(ev.difficulty) : '') + '</span>' +
         '<span class="badge" style="background:' + badgeCss + '">' + label + (ev.pending ? '' : ' (' + ev.awarded + ' / ' + ev.marks + ')') + '</span>' +
       '</div>' +
-      '<div style="font-weight:600; color:#fff; margin-bottom:8px; overflow-x:auto;">' + mx(ev.questionText) + srcBadge(ev.source) + qImgTag({ id: ev.qid, hasImage: ev.hasImage }) + '</div>' +
+      '<div style="font-weight:600; color:#fff; margin-bottom:8px; overflow-x:auto;">' + mxa(ev.questionText) + srcBadge(ev.source) + qImgTag({ id: ev.qid, hasImage: ev.hasImage }) + '</div>' +
       (paper ? '' : '<div style="font-size:0.83rem; margin-bottom:4px;">👤 <b>Your answer:</b> <span style="color:' + (ev.pending ? '#fcd34d' : (ev.isCorrect ? '#6ee7b7' : '#fca5a5')) + ';">' + mx(ev.studentAnswer) + '</span></div>') +
       ansHtml +
       (isAdmin ? '' : '<div id="cmpbox-' + ev.qNo + '">' + cmpStudentBox(sub, ev) + '</div>') +
@@ -20965,6 +21008,7 @@ async function pdfPickFinish(data, name, pages) {
     pdfPick.busy = false;
     pdfPick.retry = { data: data, name: name, pages: pages };   // "Try again" sends the same file, no need to choose it again
     var slowErr = e && e.code === 'app/slow';
+    if (e && e.code === 'app/closed') { pdfPick.retry = null; renderPdfPicker('🔒 The time for uploading is over — the PDF was NOT taken. Only your teacher can open the upload again.'); return; }
     renderPdfPicker('<button type="button" class="btn btn-green btn-sm" style="margin-bottom:6px;" onclick="pdfPickRetry()">🔁 Try again</button><br>' + (slowErr
       ? '❌ The internet was too slow and the upload stopped. Try again on a better network / Wi-Fi' + (mb > 4 ? ', or make the PDF smaller (or take photos of the pages — the app makes a small PDF)' : '') + '.'
       : '❌ Could not upload' + (e && e.code === 'permission-denied' ? ' (not allowed — tell your teacher)' : '') + '. Check your internet and try again.'));
@@ -20988,6 +21032,14 @@ function sheetDeadline(t, sub) {
     return Math.max(base + paperUploadMin(t) * 60000, Number(sub.sheetOpenUntil || 0));   // (the teacher can open the upload again)
   }
   return Math.max(Number(sub.submittedAtMs || 0) + Number(t.sheetMinutes || 0) * 60000, Number(sub.sheetOpenUntil || 0));
+}
+// ✍️ may this student upload the answer sheet NOW? Only inside the time (exam time + upload time, or the teacher's "allow upload"),
+// or when the teacher asked for corrections and the corrected sheet is not in yet. After that: NO upload until the teacher allows.
+function sheetUploadOpenNow(t, sub, meta) {
+  if (!t || !sub) return false;
+  if (nowMs() <= sheetDeadline(t, sub)) return true;
+  var rep = sub.sheetReport;
+  return !!(rep && rep.resubmit && !(meta && Number(meta.uploadedAt || 0) > Number(rep.checkedAt || 0)));
 }
 function paperSolutionsAt(t, sub) { return Math.max(paperExamOverAt(t, sub) + paperUploadMin(t) * 60000, Number(sub.sheetOpenUntil || 0)); }
 
@@ -21015,14 +21067,14 @@ function renderSheetBlock(sub) {
     // the teacher asked to correct the mistakes and upload again
     var redoAsked = !!(rep && rep.resubmit);
     var redone = !!(redoAsked && meta && Number(meta.uploadedAt || 0) > Number(rep.checkedAt || 0));
-    var open = Date.now() <= deadline || (redoAsked && !redone) || !meta;      // never uploaded: the upload stays open (marked late)
-    var lateNow = !meta && Date.now() > deadline;
+    var open = sheetUploadOpenNow(t, sub, meta);      // after the upload time: closed for everybody until the teacher allows
+    var lateNow = false;
     var html = '<div class="card" style="margin-bottom:14px; border-left:4px solid #8b5cf6;"><h3 style="margin:0 0 6px 0;">📎 Your Answer Sheet</h3>';
     if (redoAsked && !redone) html += '<div class="blink-live" style="background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; margin-bottom:10px; color:#fde68a;"><b>🔁 Your teacher wants you to correct your mistakes.</b><br><span style="font-size:0.86rem;">Read the mistakes and hints above, solve those questions again in your notebook, then upload the corrected pages.</span></div>';
     else if (redone) html += '<p style="margin:0 0 8px 0; color:#6ee7b7;">✅ Corrected sheet uploaded on ' + fmtDateTime(meta.uploadedAt) + '. Your teacher will check it again.</p>';
     else if (meta) html += '<p style="margin:0 0 8px 0; color:#6ee7b7;">✅ Uploaded: <b>' + esc(meta.name || 'answer sheet') + '</b> (' + (meta.pages ? meta.pages + ' page(s)' : 'PDF') + ') on ' + fmtDateTime(meta.uploadedAt) + '. Your teacher will check it and give your marks.</p>';
     else if (open) html += '<p style="margin:0 0 8px 0; color:#cbd5e1; font-size:0.9rem;">Upload the pages you wrote in your notebook — a <b>PDF</b>, or just <b>take photos of the pages</b> (the app makes the PDF). ' + (lateNow ? '<b style="color:#fca5a5;">The upload time ended on ' + fmtDateTime(deadline) + ' — you can still upload now, it will be marked LATE.</b>' : 'Upload before <b>' + fmtDateTime(deadline) + '</b>.') + (paper ? '<br><span style="color:#fcd34d;">The answers and full solutions open as soon as your sheet is uploaded.</span>' : '') + '</p>';
-    else html += '<p style="margin:0; color:var(--text-muted);">The time for uploading the answer sheet is over.</p>';
+    else html += '<p style="margin:0; color:#fca5a5; font-weight:700;">🔒 The time for uploading the answer sheet is over' + (meta ? '' : ' — no PDF was uploaded') + '. You cannot upload now. If you have a genuine reason, tell your teacher — only the teacher can open the upload again.</p>';
     if (open) html += '<button type="button" class="btn ' + (meta && !(redoAsked && !redone) ? 'btn-slate' : 'btn-purple blink-live') + '" onclick="openSheetUpload(\'' + escA(sub.id) + '\')">' + (redoAsked && !redone ? '📤 Upload corrected sheet' : (meta ? '🔁 Replace answer sheet' : '📤 Upload Answer Sheet')) + '</button>';
     box.innerHTML = html + '</div>';
     if (open) keepAwake(true);
@@ -21046,9 +21098,9 @@ function paperUnlockState(t, sub, uploaded, correction) {
   if (correction) { r.msg = '🔒 Upload your corrected answer sheet first — then the paper and the solutions open.'; return r; }
   if (!uploaded && now > sheetDeadline(t, sub)) { r.msg = '🔒 The time for uploading the answer sheet is over and no PDF was uploaded, so the paper and the solutions stay closed. Please talk to your teacher.'; return r; }
   if (!uploaded) { r.msg = '🔒 Upload your answer sheet PDF above. Then the question paper opens when the exam time is over (' + fmtDateTime(pAt) + ') and the full solutions at ' + fmtDateTime(sAt) + '.'; return r; }
-  r.paper = now >= pAt; r.sol = now >= sAt;
-  if (!r.paper) { r.msg = '🔒 Your answer sheet is in ✅. The question paper opens at ' + fmtDateTime(pAt) + ' (when the exam time is over), the full solutions at ' + fmtDateTime(sAt) + '.'; r.next = pAt; }
-  else if (!r.sol) { r.msg = '🔒 The question paper is open (download it above). The full solutions open at ' + fmtDateTime(sAt) + ' (when the PDF upload time is over for everyone).'; r.next = sAt; }
+  // the question paper stays closed (nothing to photograph) until the PDF upload time is over for everyone — it opens together with the solutions
+  r.paper = now >= sAt; r.sol = now >= sAt;
+  if (!r.sol) { r.msg = '🔒 Your answer sheet is in ✅. The question paper and the full solutions open at ' + fmtDateTime(sAt) + ' (when the PDF upload time is over for everyone). Until then please do not take any screenshot or photo.'; r.next = sAt; }
   return r;
 }
 // 📎 a written exam is submitted but the answer-sheet PDF is NOT uploaded: a card on the student's home page with the upload button
@@ -21061,7 +21113,7 @@ function stuSheetPendingHtml() {
     var t = DB.get(K.T).find(function(x) { return x.id === s.testId; });
     if (!t || !isPaperExam(t)) return;
     if (stuSheetCache[s.id] === undefined) { ask.push(s); return; }
-    if (stuSheetCache[s.id] === null) list.push({ s: s, t: t });
+    if (stuSheetCache[s.id] === null && sheetUploadOpenNow(t, s, null)) list.push({ s: s, t: t });
   });
   ask.forEach(function(s) {
     stuSheetCache[s.id] = false;           // asking
@@ -21069,33 +21121,17 @@ function stuSheetPendingHtml() {
       .then(function() { if (cloud.role === 'student' && (studentTab === 'home' || studentTab === 'tests')) renderStudentDashContent(true); });
   });
   return list.map(function(x) {
-    var late = Date.now() > sheetDeadline(x.t, x.s);
     return '<div class="card" style="border:2px solid #8b5cf6; background:rgba(139,92,246,0.14); color:#ddd6fe; margin-bottom:12px;">' +
       '<div style="font-size:1.02rem; font-weight:900;">📎 Upload your answer sheet</div>' +
-      '<div style="margin-top:4px; font-size:0.9rem;"><b>' + esc(x.t.title) + '</b> — your answer-sheet PDF is <b>not uploaded</b> yet.' + (late ? ' The upload time is over, but you can still upload it now (it will be marked late).' : '') + '</div>' +
+      '<div style="margin-top:4px; font-size:0.9rem;"><b>' + esc(x.t.title) + '</b> — your answer-sheet PDF is <b>not uploaded</b> yet.' + (' Upload before <b>' + fmtDateTime(sheetDeadline(x.t, x.s)) + '</b>.') + '</div>' +
       '<button type="button" class="btn btn-purple blink-live" style="margin-top:8px;" onclick="openSheetUpload(\'' + escA(x.s.id) + '\')">📤 Upload Answer Sheet (PDF)</button></div>';
   }).join('');
-}
-// a written exam with no submission at all (the student could not submit): the record is made now, then the PDF picker opens
-var lateSheetBusy = false;
-async function stuLateSheetStart(testId) {
-  if (lateSheetBusy || cloud.role !== 'student' || !currentUser) return;
-  var t = DB.get(K.T).find(function(x) { return x.id === testId; });
-  if (!t || !isPaperExam(t)) return;
-  var have = DB.get(K.S).find(function(s) { return s.testId === testId && s.studentId === currentUser.id; });
-  if (have) { openSheetUpload(have.id); return; }
-  lateSheetBusy = true;
-  try {
-    var qs = prepareStudentPersonalizedQuestions(JSON.parse(JSON.stringify(t)));
-    var sub = await createSubmissionFromAttempt(t, qs, {}, 'late-upload', {});
-    openSheetUpload(sub.id);
-    if (studentTab === 'tests') renderStudentDashContent(true);
-  } catch (e) { showToast('Could not start the upload — check the internet and try again.', 'error'); }
-  lateSheetBusy = false;
 }
 function openSheetUpload(subId) {
   var sub = DB.get(K.S).find(function(s) { return s.id === subId; });
   if (!sub) return;
+  var tt0 = DB.get(K.T).find(function(x) { return x.id === sub.testId; });
+  if (!sheetUploadOpenNow(tt0, sub, sheetMetaOf(sub))) { showToast('🔒 The time for uploading is over. Only your teacher can open it again.', 'error'); if (document.getElementById('sheet-block')) renderSheetBlock(sub); return; }
   openPdfPicker('Answer sheet — ' + (sub.testTitle || 'exam'), SHEET_MAX_MB, function(data, name, pages) { return uploadSheetData(sub, data, name, pages); });
 }
 // the PDF may be in the class's Google Drive (meta.fileId) or in the portal: this gives {pdf} either way
@@ -21159,7 +21195,13 @@ async function teacherSheetChosen(e) {
     if (currentAdminTab === 'results') renderAdminResultsContent(true);
   } catch (err) { showToast('Could not upload — check the internet and try again.', 'error'); }
 }
+// what is known about the student's uploaded sheet without asking the server again
+function sheetMetaOf(sub) { var m = stuSheetCache[sub.id]; return m && m.uploadedAt ? m : null; }
 async function uploadSheetData(sub, data, name, pages) {
+  // the server-side truth is asked again at the moment of upload (a screen left open for hours must not slip through)
+  var tt1 = DB.get(K.T).find(function(x) { return x.id === sub.testId; }), fresh1 = DB.get(K.S).find(function(x) { return x.id === sub.id; }) || sub, m1 = null;
+  try { m1 = await FBAPI.sheetGet(sub.testId + '_' + currentUser.id); } catch (e) {}
+  if (!sheetUploadOpenNow(tt1, fresh1, m1)) { var ce = new Error('closed'); ce.code = 'app/closed'; throw ce; }
   var meta = await sheetStore(sub, currentUser, data, name, pages, false);
   stuSheetCache[sub.id] = meta;
   if (cloud.role === 'student' && (studentTab === 'home' || studentTab === 'tests')) setTimeout(function() { renderStudentDashContent(true); }, 600);
@@ -21294,7 +21336,7 @@ function missingSheetsHtml(test, subs, subjective) {
     '<div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:8px;">If a student sent you the answer sheet PDF (WhatsApp …), upload it here — it is saved as the student\'s sheet and you can check it.</div>' +
     list.map(function(u) {
       return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid #1e293b;"><span><b>' + esc(u.fullName || u.id) + '</b> <span style="color:var(--text-muted); font-size:0.78rem;">' + esc(u.studentClass || u.batch || '') + ' • ' + esc(u.id) + '</span></span>' +
-        '<button type="button" class="btn btn-purple btn-xs" onclick="teacherSheetPick(\'' + escA(test.id) + '\', \'' + escA(u.id) + '\')">📤 Upload PDF for student</button></div>';
+        '<span style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="btn btn-blue btn-xs" onclick="teacherAllowMissing(\'' + escA(test.id) + '\', \'' + escA(u.id) + '\')" title="Let the student upload the PDF for 48 hours">⏰ Allow upload</button><button type="button" class="btn btn-purple btn-xs" onclick="teacherSheetPick(\'' + escA(test.id) + '\', \'' + escA(u.id) + '\')">📤 Upload PDF for student</button></span></div>';
     }).join('') + '</div>';
 }
 
@@ -21344,7 +21386,18 @@ function saveAiKey() {
   renderAdminResultsContent();
 }
 
-// the student missed the upload time: open it again for 24 hours
+// a student with no submission at all: the record is made, then the upload is opened for 48 hours
+async function teacherAllowMissing(testId, studentId) {
+  if (!teacherOnly()) return;
+  var t = DB.get(K.T).find(function(x) { return x.id === testId; }), stu = DB.get(K.U).find(function(x) { return x.id === studentId; });
+  if (!t || !stu) return;
+  try {
+    var sub = DB.get(K.S).find(function(s) { return s.testId === testId && s.studentId === studentId; });
+    if (!sub) sub = await createSubmissionFromAttempt(t, prepareStudentPersonalizedQuestions(JSON.parse(JSON.stringify(t))), {}, 'teacher-upload', {}, stu);
+    reopenSheetUpload(sub.id);
+  } catch (e) { showToast('Could not do it — check the internet and try again.', 'error'); }
+}
+// the student missed the upload time: open it again for 48 hours
 function reopenSheetUpload(subId) {
   var subs = DB.get(K.S), s = subs.find(function(x) { return x.id === subId; });
   if (!s) return;
@@ -21355,11 +21408,31 @@ function reopenSheetUpload(subId) {
   renderAdminResultsContent();
 }
 
+// 📲 the result of one student → the GUARDIAN's WhatsApp (guardian WhatsApp, else guardian phone)
+function examGuardianMsg(s, u, rank, outOf, bare) {
+  var t = DB.get(K.T).find(function(x) { return x.id === s.testId; }), rep = s.sheetReport;
+  var sir = cloud.sirName || (typeof stuAiCfg === 'function' ? stuAiCfg().sirName : '') || 'Sir';
+  var pend = (s.evaluations || []).some(function(e) { return e.pending; });
+  var head = 'Dear Guardian,\n📝 *' + (s.testTitle || 'Exam') + '*\n👤 ' + (s.studentName || (u && u.fullName) || '') + '\n\n';
+  var body;
+  if (pend && !rep) body = '📤 Your ward has submitted the exam. The answer sheet is being checked — the marks will be shared soon.';
+  else {
+    var pct = s.maxScore > 0 ? Math.round(s.score / s.maxScore * 100) : 0, g = hwGrade(pct);
+    body = '✅ Marks obtained: *' + s.score + ' / ' + s.maxScore + '* (' + pct + '%)' + (g ? '\n🏅 Result: *' + g.label.replace(/^\S+\s/, '') + '*' : '') + (rank ? '\n🏆 Rank: ' + rank + ' of ' + outOf : '') +
+      (rep && rep.summary ? '\n\n💬 Teacher\'s remark: ' + rep.summary : '') +
+      (pct >= 80 ? '\n\n🌟 Excellent effort — please encourage your ward to keep it up!' : (pct >= 50 ? '\n\n👍 A good attempt. A little more practice of the corrected mistakes will lift the marks further.' : '\n\n📘 Your ward needs more practice. Please make sure the mistakes are corrected and the chapter is revised at home.'));
+  }
+  return head + body + (bare ? '' : '\n\nThank you,\n' + sir + ' — A Complete Solution of Mathematics');
+}
 function sendResultWA(subId) {
   var s = DB.get(K.S).find(function(x) { return x.id === subId; });
   if (!s) return;
-  var msg = 'Hello ' + s.studentName + ", your result for '" + s.testTitle + "' at A Complete Solution of Mathematics is " + s.score + '/' + s.maxScore + '.';
-  window.open('https://wa.me/' + formatWA(s.studentId) + '?text=' + encodeURIComponent(msg), '_blank');
+  var u = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || { id: s.studentId };
+  var n = formatWA(cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''));
+  if (!n) { showToast('No guardian WhatsApp / phone number saved for ' + (s.studentName || s.studentId) + '. Add it in the student\'s profile — the message is NOT sent to the student\'s own number.', 'error'); return; }
+  var all = DB.get(K.S).filter(function(x) { return x.testId === s.testId; }).sort(function(a, b) { return Number(b.score || 0) - Number(a.score || 0); });
+  var rk = all.findIndex(function(x) { return x.id === s.id; }) + 1;
+  window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(examGuardianMsg(s, u, rk, all.length)), '_blank');
 }
 
 function allowRetake(subId) {

@@ -3969,7 +3969,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261218224102';
+var APP_BUILD = '20261218225210';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -12147,9 +12147,28 @@ function whatsappFeeLink(fee, number) {
 // chat with the message written — press Send in WhatsApp, come back, tap again. Private students are kept apart.
 function isPrivateStu(u) { return /private/i.test([u.batchNo, u.studentClass, u.batch, u.batchTime].join(' ')); }
 // 💳 WhatsApp to the guardian about an unpaid fee (opens WhatsApp with the message ready)
-function feeWaMsg(u, ym) {
+// the payment QR is put once in the Google Drive (anyone with the link can see it); its link goes INTO the WhatsApp message,
+// so the guardian gets the alert and the QR together in one message (WhatsApp shows the picture / opens it with a touch)
+async function feeQrLink() {
+  var src = DB.getPayConfig().qrDataUrl;
+  if (!src) return '';
+  var sig = src.length + ':' + src.slice(-40), key = 'acsm_qrlink', saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) {}
+  if (saved.sig === sig && saved.url) return saved.url;
+  var drive = galleryDrive();
+  if (!drive) return '';
+  try {
+    var b = await feeQrBlob(), data = await new Promise(function(res) { var r = new FileReader(); r.onload = function() { res(r.result); }; r.readAsDataURL(b); });
+    var up = await driveUpload(drive, 'public', ['Payment'], 'ACSM payment QR ' + Date.now() + '.png', data);
+    if (!up || !up.id) return '';
+    var url = 'https://drive.google.com/file/d/' + up.id + '/view';
+    try { localStorage.setItem(key, JSON.stringify({ sig: sig, url: url })); } catch (e) {}
+    return url;
+  } catch (e) { return ''; }
+}
+function feeWaMsg(u, ym, qrUrl) {
   var c = cloud.sirName || (typeof stuAiCfg === 'function' ? stuAiCfg().sirName : '') || 'Sir';
-  return 'Dear Guardian,\n💳 The fee of *' + (u.fullName || '') + '* (' + (u.studentClass || u.batch || '') + ') for *' + ymLabel(ym) + '* is not paid yet' + (Number(u.monthlyFee) > 0 ? ' (' + fmtINR(u.monthlyFee) + ')' : '') + '. Please pay it as soon as possible.\n\nThank you,\n' + c + ' — A Complete Solution of Mathematics';
+  return 'Dear Guardian,\n💳 The fee of *' + (u.fullName || '') + '* (' + (u.studentClass || u.batch || '') + ') for *' + ymLabel(ym) + '* is not paid yet' + (Number(u.monthlyFee) > 0 ? ' (' + fmtINR(u.monthlyFee) + ')' : '') + '. Please pay it as soon as possible.' + (qrUrl ? '\n\n📲 Pay with this QR code (open the link):\n' + qrUrl : '') + '\n\nThank you,\n' + c + ' — A Complete Solution of Mathematics';
 }
 // the payment QR as a PNG file (the one saved in 💳 Payment settings)
 async function feeQrBlob() {
@@ -12168,13 +12187,12 @@ async function feeWaOpen(sid, ym) {
   if (!u) return;
   var n = formatWA(cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''));
   if (!n) { showToast('No guardian WhatsApp / phone number saved for ' + (u.fullName || sid) + '. Add it in the student\'s profile.', 'error'); return; }
-  var copied = false;
-  try {
-    var b = await feeQrBlob();
-    if (b && navigator.clipboard && window.ClipboardItem) { await navigator.clipboard.write([new ClipboardItem({ 'image/png': b })]); copied = true; }
-  } catch (e) {}
-  window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(feeWaMsg(u, ym)), '_blank');
-  showToast(copied ? '📋 Your payment QR is copied — in the WhatsApp chat press Paste, then Send.' : (DB.getPayConfig().qrDataUrl ? 'WhatsApp opened. (The QR could not be copied here — use the 📎 button to send the QR.)' : 'WhatsApp opened. (No payment QR is saved in the Payment settings yet.)'), 'success');
+  var w = window.open('', '_blank');           // opened at once (a phone blocks it after a wait)
+  showToast('⏳ Making the message with your QR…', 'success');
+  var link = await feeQrLink();
+  var url = 'https://wa.me/' + n + '?text=' + encodeURIComponent(feeWaMsg(u, ym, link));
+  if (w) w.location.href = url; else window.open(url, '_blank');
+  if (!link) showToast(DB.getPayConfig().qrDataUrl ? 'Sent without the QR link — the Google Drive did not take the picture (check ☁️ Drive Storage).' : 'No payment QR is saved in the Payment settings, so the message has no QR.', 'error');
 }
 // 📎 phone: the share sheet with the QR picture + the message attached — choose WhatsApp and the guardian's chat
 async function feeWaShare(sid, ym) {

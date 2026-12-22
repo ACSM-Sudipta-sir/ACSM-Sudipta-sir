@@ -3988,7 +3988,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261219004305';
+var APP_BUILD = '20261223004956';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -12204,7 +12204,7 @@ async function feeQrBlob() {
 async function feeWaOpen(sid, ym) {
   var u = DB.get(K.U).find(function(x) { return x.id === sid; });
   if (!u) return;
-  var n = formatWA(cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''));
+  var n = guardianWaOf(u);
   if (!n) { showToast('No guardian WhatsApp / phone number saved for ' + (u.fullName || sid) + '. Add it in the student\'s profile.', 'error'); return; }
   var w = window.open('', '_blank');           // opened at once (a phone blocks it after a wait)
   showToast('⏳ Making the message with your QR…', 'success');
@@ -12225,9 +12225,31 @@ async function feeWaShare(sid, ym) {
     else showToast('This device cannot attach the picture from here — use the 📲 WhatsApp button and paste the QR.', 'error');
   } catch (e) { /* cancelled */ }
 }
+// ☎ a phone number written any way (+91 98300 12345, 098300-12345, 9830012345) → a full international number, or '' if it is not a real mobile number
+function waFullNum(p) {
+  var d = cleanPhone(p).replace(/^0+/, '');
+  if (d.length === 10) d = DB.getCC() + d;
+  if (d.length < 11 || d.length > 15) return '';
+  if (DB.getCC() === '91' && d.indexOf('91') === 0 && !/^91[6-9]\d{9}$/.test(d)) return '';
+  return d;
+}
+// the GUARDIAN's WhatsApp number from the admission form: the guardian WhatsApp field, else the guardian phone field (never the student's own number)
+function guardianWaOf(u) { return waFullNum(u && u.guardianWhatsapp) || waFullNum(u && u.guardianPhone) || ''; }
 function waNumOf(u, to) {
-  var g = cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''), s = cleanPhone(u.whatsapp || u.id);
-  return to === 's' ? s : (g || s);
+  return to === 's' ? cleanPhone(u.whatsapp || u.id) : guardianWaOf(u);
+}
+// 📞 which students have no usable guardian number? (the teacher fixes them in the admission form)
+function guardianNumCheck(ids) {
+  var list = DB.get(K.U).filter(isActiveStu).filter(function(u) { return !ids || ids.indexOf(u.id) !== -1; });
+  var bad = list.filter(function(u) { return !guardianWaOf(u); });
+  document.getElementById('row-editor-body').innerHTML =
+    '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;"><h3 style="margin:0;">📞 Guardian numbers</h3><button type="button" onclick="closeModal()" class="btn btn-slate btn-sm">✕ Close</button></div>' +
+    '<p style="margin:0 0 8px 0; font-size:0.84rem; color:' + (bad.length ? '#fcd34d' : '#86efac') + ';">' + (bad.length ? '⚠️ ' + bad.length + ' of ' + list.length + ' students have <b>no usable guardian number</b> in the admission form (guardian WhatsApp / guardian phone). Their messages cannot go to a guardian. Tap ✏️ and type the number in <b>Parent Information</b>.' : '✅ All ' + list.length + ' students have a guardian number.') + '</p>' +
+    '<div style="max-height:55vh; overflow:auto;">' + bad.map(function(u) {
+      return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #1e293b; font-size:0.86rem;"><span><b>' + esc(u.fullName || u.id) + '</b> <span style="color:var(--text-muted); font-size:0.76rem;">' + esc(u.studentClass || u.batch || '') + (u.guardianWhatsapp || u.guardianPhone ? ' • written: ' + esc(u.guardianWhatsapp || u.guardianPhone) + ' (not a valid number)' : ' • empty') + '</span></span>' +
+        '<button type="button" class="btn btn-amber btn-xs" onclick="closeModal(); openStudentAdmissionModal(\'' + escA(u.id) + '\', { focus: \'parent\' })">✏️ Add number</button></div>';
+    }).join('') + '</div>';
+  document.getElementById('row-editor-modal').classList.remove('hidden');
 }
 var waQ = null;   // { title, key, items: [{ u, msg, tag }], to: 'g'|'s', cls: 'ALL', tag: 'ALL', note: '', sent: {} }
 function waSign() { return '\n\n— Sudipta Sir, A Complete Solution of Mathematics\n' + location.origin + location.pathname; }
@@ -12259,7 +12281,7 @@ function waRender() {
     return '<div style="display:flex; gap:8px; align-items:center; padding:7px 8px; border-bottom:1px solid #1e293b; font-size:0.84rem;' + (done ? ' opacity:0.55;' : '') + '">' +
       '<div style="flex:1; min-width:0;"><b>' + esc(it.u.fullName || it.u.id) + '</b> <span style="color:var(--text-muted);">' + esc(it.u.studentClass || it.u.batch || '') + '</span>' +
         (it.badge ? ' ' + it.badge : '') +
-        '<div style="font-size:0.74rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + (n ? '📞 ' + esc(n) + ' — ' : '<span style="color:#fca5a5;">no number</span> — ') + esc(it.msg.replace(/\n+/g, ' ').slice(0, 90)) + '</div></div>' +
+        '<div style="font-size:0.74rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + (n ? '📞 ' + esc(n) + ' — ' : '<span style="color:#fca5a5;">no guardian number <a href="#" style="color:#fcd34d;" onclick="event.preventDefault(); closeModal(); openStudentAdmissionModal(\'' + escA(it.u.id) + '\', { focus: \'parent\' })">✏️ add</a></span> — ') + esc(it.msg.replace(/\n+/g, ' ').slice(0, 90)) + '</div></div>' +
       (n ? '<a class="btn ' + (done ? 'btn-slate' : 'btn-green') + ' btn-xs" style="color:#fff; flex-shrink:0;" target="_blank" rel="noopener" href="' + escA(waLinkOf(it)) + '" onclick="waMark(\'' + escA(it.u.id) + '\')">' + (done ? '✓ Sent' : '💬 Send') + '</a>' : '') +
     '</div>';
   };
@@ -12270,7 +12292,7 @@ function waRender() {
     '<div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">' +
       '<select class="select" style="margin:0; max-width:170px;" onchange="waQ.cls=this.value; waRender()">' + clsFilterOptsHtml(classes, q.cls) + '</select>' +
       tagSel +
-      '<select class="select" style="margin:0; max-width:190px;" onchange="waQ.to=this.value; waRender()"><option value="g"' + (q.to === 'g' ? ' selected' : '') + '>To: Guardian (else student)</option><option value="s"' + (q.to === 's' ? ' selected' : '') + '>To: Student</option></select>' +
+      '<select class="select" style="margin:0; max-width:190px;" onchange="waQ.to=this.value; waRender()"><option value="g"' + (q.to === 'g' ? ' selected' : '') + '>To: Guardian only</option><option value="s"' + (q.to === 's' ? ' selected' : '') + '>To: Student</option></select>' +
     '</div>' +
     '<input type="text" class="input" style="margin:0 0 8px 0;" placeholder="📌 Add a line of your own to every message (optional)" value="' + escA(q.note) + '" oninput="waQ.note=this.value;" onchange="waRender()">' +
     '<button type="button" class="btn btn-green btn-block" style="margin-bottom:6px; font-size:1.02rem;"' + (left.length ? '' : ' disabled') + ' onclick="waNext()">' + (left.length ? '▶ Send next (' + (batch.length - left.length + 1) + ' of ' + batch.length + ')' : '✅ All sent in this list') + '</button>' +
@@ -17965,6 +17987,7 @@ function renderHwDetail() {
           (Object.keys(d.fb).length ? '<button type="button" class="btn btn-blue btn-sm" onclick="hwFeedbackPdf()">📄 Feedback PDF (all ' + Object.keys(d.fb).length + ')</button>' : '') +
           (hwOverdue(t) ? '<button type="button" class="btn btn-red btn-sm" onclick="hwRemarkMissing()">📝 Remark for not submitted</button>' : '') +
           '<button type="button" class="btn btn-green btn-sm" onclick="waHwReport()" title="Each guardian gets this assessment\'s result / a not-submitted warning on WhatsApp">📲 Report → guardians</button>' +
+          '<button type="button" class="btn btn-slate btn-sm" onclick="guardianNumCheck(hwStudentsOf(hwDetail.task).map(function(u) { return u.id; }))" title="Which students have no guardian number?">📞 Guardian numbers</button>' +
           '<button type="button" class="btn btn-teal btn-sm" onclick="waShareHw()" title="An announcement for your class WhatsApp group">📣 Share to group</button>' +
         '</div>' +
         '<div id="hw-zip-status" style="font-size:0.8rem; color:var(--text-muted); margin-top:6px;"></div>' +
@@ -21428,8 +21451,8 @@ function sendResultWA(subId) {
   var s = DB.get(K.S).find(function(x) { return x.id === subId; });
   if (!s) return;
   var u = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || { id: s.studentId };
-  var n = formatWA(cleanPhone(u.guardianWhatsapp || u.guardianPhone || ''));
-  if (!n) { showToast('No guardian WhatsApp / phone number saved for ' + (s.studentName || s.studentId) + '. Add it in the student\'s profile — the message is NOT sent to the student\'s own number.', 'error'); return; }
+  var n = guardianWaOf(u);
+  if (!n) { showToast('No valid guardian WhatsApp / phone number saved for ' + (s.studentName || s.studentId) + '. Add it in the student\'s profile — the message is NOT sent to the student\'s own number.', 'error'); return; }
   var all = DB.get(K.S).filter(function(x) { return x.testId === s.testId; }).sort(function(a, b) { return Number(b.score || 0) - Number(a.score || 0); });
   var rk = all.findIndex(function(x) { return x.id === s.id; }) + 1;
   window.open('https://wa.me/' + n + '?text=' + encodeURIComponent(examGuardianMsg(s, u, rk, all.length)), '_blank');

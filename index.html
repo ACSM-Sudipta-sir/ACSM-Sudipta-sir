@@ -3988,7 +3988,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261224003155';
+var APP_BUILD = '20261224004822';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7889,7 +7889,8 @@ async function paperPdfShow(t) {
 function renderPaperAll() {
   var qs = examState.questions || [], t = examState.test || {};
   var total = qs.reduce(function(a, q) { return a + Number(q.marks || 0); }, 0);
-  var rows = qs.map(function(q, i) {
+  var autoPaper = !!(t.paperMarksAuto && !t.paperMarksFixed);       // the questions and marks are only in the PDF
+  var rows = autoPaper ? '' : qs.map(function(q, i) {
     return '<div id="paper-q-' + i + '" style="padding:14px 0; border-bottom:1px dashed #334155; scroll-margin-top:130px;">' +
       '<div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">' +
         '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + (t.hasPaperPdf ? '<span style="color:var(--text-muted);">(see the question paper above)</span>' : mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + paperOptsHtml(q)) + '</div>' +
@@ -7900,7 +7901,7 @@ function renderPaperAll() {
     '<div class="card card-red">' +
       '<div style="text-align:center; border-bottom:2px solid #f59e0b; padding-bottom:8px; margin-bottom:6px;">' +
         '<div style="font-size:1.15rem; font-weight:900;">' + esc(t.title || 'Question paper') + '</div>' +
-        '<div style="font-size:0.84rem; color:#cbd5e1;">Time: ' + Number(t.duration || 0) + ' min &nbsp;•&nbsp; Full marks: ' + total + ' &nbsp;•&nbsp; Questions: ' + qs.length + '</div>' +
+        '<div style="font-size:0.84rem; color:#cbd5e1;">Time: ' + Number(t.duration || 0) + ' min' + (autoPaper ? '' : ' &nbsp;•&nbsp; Full marks: ' + total + ' &nbsp;•&nbsp; Questions: ' + qs.length) + '</div>' +
       '</div>' +
       '<div style="margin:8px 0; padding:10px 12px; border-radius:10px; background:rgba(139,92,246,0.12); border:1px dashed #8b5cf6; font-size:0.86rem; color:#ddd6fe;">' +
         '✍️ Write the full solutions in your <b>notebook</b> (write the question number). When the time is over press <b>Submit</b>, then upload all pages as <b>one PDF</b>.</div>' +
@@ -14784,11 +14785,11 @@ function ebPdfPaperHtml(st) {
   var list = ebPdfMarksList(st.pdfPaperMarks), tot = list.reduce(function(a, b) { return a + b; }, 0), on = ebPdfOn(st);
   return '<div style="background:#090d16; border:1px solid #38bdf8; border-radius:12px; padding:12px; margin:0 0 12px 0;">' +
     '<div style="font-weight:900; color:#7dd3fc;">📎 Question paper as a PDF <span style="font-weight:600; font-size:0.76rem; color:var(--text-muted);">(optional — use it instead of picking questions)</span></div>' +
-    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">Upload your own paper (PDF, up to 10 MB) — <b>the question numbers are the ones printed in your PDF</b>, nothing to number here. Students see it on the exam page, and it becomes page 2 of every checked copy. Only the <b>marks</b> are needed (for the total and the marking): type them <b>in the order of the questions in the PDF</b>, e.g. <b>5x2, 2x10</b> (five 2-mark questions, then two 10-mark ones) or <b>2,2,2,2,2,10,10</b>. The total adds up by itself.</div>' +
+    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">Upload your own paper (PDF, up to 10 MB) — <b>the question numbers are the ones printed in your PDF</b>, nothing to number here. Students see it on the exam page, and it becomes page 2 of every checked copy. Put everything in the PDF (numbers, marks, total) — the portal reads it when the answer sheets are checked.</div>' +
     '<input type="file" accept="application/pdf,.pdf" class="input" style="margin:0 0 6px 0;" onchange="ebPdfPick(this)">' +
     (on ? '<div style="font-size:0.82rem; color:#86efac; margin-bottom:6px;">✅ ' + esc(st.pdfPaper ? st.pdfPaper.name : 'The saved question paper') + (st.pdfPaper || st.pdfPaperPages ? ' (' + (st.pdfPaper ? st.pdfPaper.pages : st.pdfPaperPages) + ' page(s))' : '') + ' <button type="button" class="btn btn-slate btn-xs" onclick="ebPdfRemove()">✕ Remove the PDF</button></div>' : '') +
-    '<label class="label" style="font-size:0.74rem;">Marks of each question, in the order of the PDF (Q1, Q2 … as printed in it)</label><input type="text" class="input" style="margin:0 0 6px 0;" placeholder="e.g. 5x2, 2x10" value="' + escA(st.pdfPaperMarks || '') + '" oninput="ebPdfMarks(this.value)">' +
-    '<div id="eb-pdf-total" style="font-size:0.88rem;">' + (list.length ? '<b style="color:#fcd34d;">Total: ' + tot + ' marks</b> (' + list.length + ' questions: ' + list.join(' + ') + ')' : '<span style="color:var(--text-muted);">No marks typed yet.</span>') + '</div>' +
+    (list.length ? '<label class="label" style="font-size:0.74rem;">Marks of each question (kept from before)</label><input type="text" class="input" style="margin:0 0 6px 0;" value="' + escA(st.pdfPaperMarks || '') + '" oninput="ebPdfMarks(this.value)">' : '') +
+    '<div id="eb-pdf-total" style="font-size:0.88rem;">' + (list.length ? '<b style="color:#fcd34d;">Total: ' + tot + ' marks</b> (' + list.length + ' questions: ' + list.join(' + ') + ')' : '<span style="color:#86efac;">✅ Nothing else to fill. The question numbers and the marks of each question are read from your PDF when you check the answer sheets.</span>') + '</div>' +
   '</div>';
 }
 function ebPdfMarks(v) {
@@ -15107,7 +15108,7 @@ function renderExamBuilderModalBody() {
   }, 0);
   var subjLike = st.examFormatMode === 'Subjective' || mixed;
   var pdfQ = (wr && ebPdfOn(st)) ? ebPdfMarksList(st.pdfPaperMarks) : null;     // a PDF paper: the questions are in the PDF, only their marks are typed
-  if (pdfQ) { short = !pdfQ.length; totalMarks = pdfQ.reduce(function(a, b) { return a + b; }, 0); }
+  if (pdfQ) { short = false; totalMarks = pdfQ.reduce(function(a, b) { return a + b; }, 0); }
   else if (wr) { short = !pickList.length; if (!pickList.length) totalMarks = 0; }   // a written paper: only the picked questions count
 
   var modeBtn = function(val, label) {
@@ -15240,12 +15241,12 @@ function renderExamBuilderModalBody() {
     '</div>' +
 
     '<div style="padding:10px 12px; border-radius:10px; background:' + (short ? 'rgba(220,38,38,0.15)' : 'rgba(5,150,105,0.15)') + '; font-size:0.84rem; margin-bottom:12px;">' +
-      (short ? '⚠️ ' : '✅ ') + (pdfQ ? (pdfQ.length ? '<b>' + pdfQ.length + '</b> question(s) in the PDF paper' : 'PDF paper: type the marks of its questions above') : wr ? '<b>' + pickList.length + '</b> question(s) in this paper' : '<b>' + avail + '</b> question(s) available for this exam') +
+      (short ? '⚠️ ' : '✅ ') + (pdfQ ? (pdfQ.length ? '<b>' + pdfQ.length + '</b> question(s) in the PDF paper' : 'PDF question paper — the questions and marks are read from the PDF when you check') : wr ? '<b>' + pickList.length + '</b> question(s) in this paper' : '<b>' + avail + '</b> question(s) available for this exam') +
       (pickList.length || wr ? '' : ' <span style="color:var(--text-muted);">(Easy ' + avD.Easy + ' • Medium ' + avD.Medium + ' • Hard ' + avD.Hard + ')</span>') +
       (excl.length ? ' <span style="color:var(--text-muted);">(left out: ' + excl.join(', ') + ')</span>' : '') +
       (mixShort.length ? ' — not enough: ' + mixShort.join(', ') + '. Tick more chapters or lower the numbers.' : (short ? (pdfQ ? '' : wr ? ' — no question yet: fill the 📐 plan above and press “Pick the questions”, or tick questions by hand.' : ' — you asked for ' + N + '. Select more chapters or lower the number.') : '')) +
       (!pickList.length && st.variety && !mixed && avail > N ? '<br>🎯 Each student gets a different set of ' + N + ' from a pool of up to ' + Math.min(avail, N * 3) + '.' : '') +
-      '<br><span style="color:#fcd34d; font-weight:800;">Total marks: ' + totalMarks + '</span>' +
+      '<br><span style="color:#fcd34d; font-weight:800;">' + (pdfQ && !pdfQ.length ? 'Total marks: as printed in the PDF' : 'Total marks: ' + totalMarks) + '</span>' +
     '</div>' +
 
     '<div style="display:flex; justify-content:flex-end; gap:10px;">' +
@@ -15272,8 +15273,7 @@ function saveExamFromBuilder() {
   }
   var selected;
   var newTestId = st.editingTestId || ('test_' + Date.now());
-  var pdfList = ebPdfMarksList(st.pdfPaperMarks), pdfMode = st.examFormatMode === 'Subjective' && ebPdfOn(st);
-  if (pdfMode && !pdfList.length) { showToast('Type the marks of each question of the PDF paper, e.g. 5x2, 2x10.', 'error'); return; }
+  var pdfList = ebPdfMarksList(st.pdfPaperMarks), pdfAuto = !pdfList.length, pdfMode = st.examFormatMode === 'Subjective' && ebPdfOn(st);
   // ✍️ a written paper is made only from picked questions (each with its own marks): nothing picked yet → the plan is used
   if (!pdfMode && st.examFormatMode === 'Subjective' && !Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; }) && !(st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length)) {
     if (ebPlanTotals(st).q) ebPlanFill();
@@ -15285,6 +15285,7 @@ function saveExamFromBuilder() {
   picked.sort(function(a, b) { return pickPos[a.id] - pickPos[b.id]; });
   if (pdfMode) {
     // the paper is the PDF: one placeholder per question, with its own marks
+    if (!pdfList.length) pdfList = [0];          // no marks typed: ONE placeholder — the questions and marks are read from the PDF when the sheets are checked
     N = pdfList.length;
     selected = pdfList.map(function(m, i) {
       return { id: 'pq_' + newTestId + '_' + (i + 1), text: 'Question ' + (i + 1) + ' — see the question paper PDF', qType: 'Subjective', marks: m, difficulty: 'Medium', partition: st.targetClass, answerText: '', explanation: '' };
@@ -15398,6 +15399,7 @@ function saveExamFromBuilder() {
     sheetMinutes: st.examFormatMode === 'Subjective' ? Math.max(15, Number(st.sheetMinutes || 0)) : Number(st.sheetMinutes || 0),
     createdAt: Date.now(),
     hasPaperPdf: pdfMode ? true : undefined,
+    paperMarksAuto: pdfMode && pdfAuto ? true : undefined,
     paperPdfPages: pdfMode ? (st.pdfPaper ? st.pdfPaper.pages : st.pdfPaperPages) : undefined,
     questions: selected
   };
@@ -15582,7 +15584,7 @@ function studentExamCardHtml(t) {
   return '<div class="card card-red' + (isLive ? ' blink-live' : '') + '">' +
     '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">' +
       '<span class="badge ' + (t.examFormatMode === 'Subjective' ? 'badge-subj' : 'badge-mcq') + '">' + fmt + '</span>' +
-      '<span style="font-size:0.78rem; color:#fcd34d; font-weight:800;">⏱ ' + t.duration + ' min • ' + qCount + ' Qs</span>' +
+      '<span style="font-size:0.78rem; color:#fcd34d; font-weight:800;">⏱ ' + t.duration + ' min' + (t.paperMarksAuto && !t.paperMarksFixed ? '' : ' • ' + qCount + ' Qs') + '</span>' +
     '</div>' +
     '<h3 style="margin:8px 0 6px 0;">' + esc(t.title) + (t.board ? ' <span class="badge" style="background:#1e293b; color:#93c5fd; font-size:0.72rem; vertical-align:middle;">🏫 ' + esc(t.board) + '</span>' : '') + '</h3>' +
     (t.startAtMs ? '<div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:10px;">🗓 ' + fmtDateTime(t.startAtMs) + ' → ' + fmtDateTime(t.endAtMs) + '</div>' : '') +
@@ -20824,7 +20826,7 @@ function renderSubmissionResultScreen(sub) {
         '<div style="text-align:right; background:#090d16; padding:12px 18px; border-radius:14px; border:2px solid #10b981;">' +
           '<div style="font-size:0.75rem; color:var(--text-muted);">YOUR SCORE</div>' +
           (paper && anyPending && !rep
-            ? '<div style="font-size:1.1rem; font-weight:900; color:#fcd34d;">⏳ Full marks: ' + sub.maxScore + '</div><div style="font-size:0.72rem; color:#fcd34d;">Your marks appear after the teacher checks your answer sheet</div>'
+            ? '<div style="font-size:1.1rem; font-weight:900; color:#fcd34d;">⏳ ' + (Number(sub.maxScore) > 0 ? 'Full marks: ' + sub.maxScore : 'Marks') + '</div><div style="font-size:0.72rem; color:#fcd34d;">Your marks appear after the teacher checks your answer sheet</div>'
             : '<div style="font-size:1.8rem; font-weight:900; color:#34d399;">' + sub.score + ' / ' + sub.maxScore + ' <span style="font-size:1rem; color:#fcd34d;">(' + pct + '%)</span></div>' +
               (anyPending ? '<div style="font-size:0.72rem; color:#fcd34d;">Written answers are still to be reviewed</div>' : '')) +
         '</div>' +
@@ -21315,7 +21317,7 @@ function renderAdminResultsContent(fromLoad) {
     return '<tr>' +
       '<td><b>' + esc(s.studentName) + '</b><br><span style="font-size:0.74rem; color:var(--text-muted);">ID: ' + esc(s.studentId) + '</span></td>' +
       '<td>' + esc(s.testTitle) + '</td>' +
-      '<td style="color:#34d399; font-weight:800;">' + s.score + ' / ' + s.maxScore + (pend ? '<br><span style="font-size:0.7rem; color:#fcd34d;">written part pending</span>' : '') + '</td>' +
+      '<td style="color:#34d399; font-weight:800;">' + (Number(s.maxScore) > 0 ? s.score + ' / ' + s.maxScore : '—') + (pend ? '<br><span style="font-size:0.7rem; color:#fcd34d;">written part pending</span>' : '') + '</td>' +
       '<td style="font-size:0.78rem;">' + esc(s.submittedAt) + (Number(s.warnings) > 0 ? '<br><span class="badge badge-hard">⚠ ' + s.warnings + ' warning(s)</span>' : '') + (s.endedBy === 'violations' || s.endedBy === 'left-exam' ? '<br><span style="color:#fca5a5; font-size:0.72rem;">auto-submitted</span>' : '') + (s.endedBy === 'late-upload' ? '<br><span style="color:#fcd34d; font-size:0.72rem;">📎 sheet uploaded without the on-screen exam</span>' : '') + '</td>' +
       sheetCell +
       '<td><div style="display:flex; gap:5px; flex-wrap:wrap;">' +
@@ -21590,7 +21592,7 @@ async function checkOneSheet(sub, test, fileData) {
     EXAM_MARK_RULE + '\n' +
     'For every answered question also give "page" (handwritten page number, first page = 1), "box": [ymin, xmin, ymax, xmax] (0–1000) around its FINAL ANSWER, and "area": [ymin, xmin, ymax, xmax] around the WHOLE answer. For every mistake add an object in "errors": {"tag":"E1","q":"Q1","severity":"wrong" or "slip","title":"short","page":1,"box":[...around the wrong lines]}.\n' +
     'Also list the main mistakes you noticed and give short, kind suggestions to improve. Write the comments in simple English, speaking to the student.\n' +
-    'Return ONLY JSON: {"questions":[{"qNo":1,"awarded":0,"comment":"...","page":1,"box":[0,0,0,0],"area":[0,0,0,0]}],"errors":[],"mistakes":["..."],"suggestions":["..."],"summary":"2 sentences"}\n\nQUESTIONS:\n' + JSON.stringify(items);
+    'Return ONLY JSON: {"questions":[{"qNo":1,"max":0,"awarded":0,"comment":"...","page":1,"box":[0,0,0,0],"area":[0,0,0,0]}],"errors":[],"mistakes":["..."],"suggestions":["..."],"summary":"2 sentences"}\n\nQUESTIONS:\n' + JSON.stringify(items) + (examIsAuto(sub) ? '\n(The questions and their marks are printed in the attached question paper: give one entry for EVERY printed question, with "qNo" and "max" = its marks; ignore the single placeholder entry above.)' : '');
   var parts = [];
   if (test && test.hasPaperPdf) { try { var qq = await FBAPI.hwQuestionGet('exq_' + test.id); if (qq) parts.push({ inline_data: { mime_type: 'application/pdf', data: String(qq).split(',').pop() } }); prompt = 'The FIRST attached file is the QUESTION PAPER (the questions are not typed below); the next file(s) are the student\'s handwriting.\n' + prompt; } catch (e) {} }
   if (fileData.pdf) parts.push({ inline_data: { mime_type: 'application/pdf', data: fileData.pdf.split(',')[1] } });
@@ -21616,7 +21618,34 @@ function examPageOf(q, off) {
   return pp > o ? Math.round(pp - o) : (Number(q.page) > 0 ? Math.round(Number(q.page)) : 0);
 }
 function examPos(q, off) { return { page: examPageOf(q, off), box: examBox(q.box || q.box_2d), area: examBox(q.area) }; }
+// ✍️ a PDF paper with no marks typed: the exam has ONE placeholder question; the real questions and marks come from the checking reply (max) and are then kept
+function examIsAuto(sub) { var e = sub && sub.evaluations; return !!(e && e.length === 1 && String(e[0].qid || '').indexOf('pq_') === 0 && !(Number(e[0].marks) > 0)); }
+function examStructList(qs) {
+  var seen = {}, list = [];
+  (qs || []).forEach(function(q) { var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, '')), mx = Number(q.max || q.maxMarks || q.fullMarks || 0); if (no > 0 && mx > 0 && !seen[no]) { seen[no] = 1; list.push({ no: no, max: mx }); } });
+  return list.sort(function(a, b) { return a.no - b.no; });
+}
+function examRebuildAuto(sub, list) {
+  if (!examIsAuto(sub) || !list.length) return false;
+  var base = sub.evaluations[0];
+  sub.evaluations = list.map(function(l) { return Object.assign({}, base, { qNo: l.no, qid: 'pq_' + sub.testId + '_' + l.no, marks: l.max, questionText: 'Question ' + l.no + ' — see the question paper PDF', awarded: 0, isCorrect: false, pending: true }); });
+  sub.maxScore = list.reduce(function(a, l) { return a + l.max; }, 0);
+  // the first checked sheet fixes the structure of the exam: the next students get these questions and marks at once
+  var tests = DB.get(K.T), t = tests.find(function(x) { return x.id === sub.testId; });
+  if (t && t.paperMarksAuto && !t.paperMarksFixed) {
+    t.questions = list.map(function(l) { return { id: 'pq_' + t.id + '_' + l.no, text: 'Question ' + l.no + ' — see the question paper PDF', qType: 'Subjective', marks: l.max, difficulty: 'Medium', partition: t.targetBatch || '', answerText: '', explanation: '' }; });
+    t.questionsPerStudent = list.length; t.paperMarksFixed = true;
+    DB.set(K.T, tests);
+  }
+  return true;
+}
+// a student whose sheet is not checked yet gets the structure the first checked sheet fixed
+function examSyncAuto(sub) {
+  var t = DB.get(K.T).find(function(x) { return x.id === sub.testId; });
+  if (t && t.paperMarksFixed && examIsAuto(sub)) examRebuildAuto(sub, examStructList((t.questions || []).map(function(q, i) { return { qNo: i + 1, max: q.marks }; })));
+}
 function applySheetReport(sub, rep) {
+  examRebuildAuto(sub, examStructList(rep.questions));
   var byNo = {}, was = {}, qm = [];
   ((sub.sheetReport || {}).qmarks || []).forEach(function(m) { was[m.qNo] = m; });
   var oldRot = (sub.sheetReport || {}).rot;
@@ -21739,7 +21768,8 @@ function examCopyPrompt(testId) {
   var test = DB.get(K.T).find(function(t) { return t.id === testId; }) || {};
   var cfg = stuAiCfg();
   var students = batch.map(function(s, i) {
-    var qs = (s.evaluations || []).filter(function(e) { return e.format === 'Subjective'; }).map(function(e) {
+    examSyncAuto(s);
+    var qs = examIsAuto(s) ? '  (The questions and their marks are printed in the question paper — read them from there.)' : (s.evaluations || []).filter(function(e) { return e.format === 'Subjective'; }).map(function(e) {
       return '  Q' + e.qNo + ' (' + e.marks + ' marks): ' + plainText(e.questionText || '') +
         (e.directAnswer ? '\n     Model answer: ' + plainText(e.directAnswer) : '') +
         (e.baseExplanation || e.explanation ? '\n     Model solution (short): ' + plainText(e.baseExplanation !== undefined ? e.baseExplanation : e.explanation).slice(0, 600) : '');
@@ -21753,6 +21783,7 @@ function examCopyPrompt(testId) {
     'TEST: ' + (test.title || '') + '\nCLASS: ' + (test.targetBatch || '') + '\n' +
     'Each student may have DIFFERENT questions — use the list for that student. The student wrote the question numbers (Q1, Q2 …) in the notebook. The first page of every file shows the student\'s name, ACSM ID and their questions.\n' +
     (test.hasPaperPdf ? 'The QUESTIONS are in the question-paper PDF pages that follow the first page of each file (there are no typed questions or model answers): read them from there (Q1, Q2 … below are the question numbers PRINTED in that paper, with the marks the teacher set for each — give no more than those marks), solve them yourself, and check the handwriting that comes after the question paper. "pdfPage" counts EVERY page of the file, the first page being 1.\n' : '') + '\n' +
+    (batch.some(examIsAuto) ? 'THE QUESTION NUMBERS AND THE MARKS ARE IN THE PAPER (not in the lists below): in \"questions\" give ONE entry for EVERY question printed in the paper, in order — \"qNo\" = its printed number, \"max\" = the marks printed for it. If a question has sub-parts with their own marks, give every part as its own entry (numbers 1, 2, 3 … in order) and say which part in \"note\". Never leave a printed question out — an unanswered question gets \"awarded\": 0. Give exactly the same questions and \"max\" for every student.\n\n' : '') +
     (examAllMode[testId] ? 'This is a RE-CHECK: check every sheet again from the beginning, carefully and independently.\n\n' : '') +
     students + '\n\n' +
     'FOR EACH STUDENT:\n' +
@@ -21798,19 +21829,20 @@ function examCheckJson(testId) {
     var p = cleanPhone(it.studentId || it.id || it.phone || '');
     var s = byStu[p];
     if (!s) { unknown.push(p || '?'); return; }
-    var maxBy = {}, off = examPdfOffset(DB.get(K.T).find(function(x) { return x.id === testId; }));
+    var maxBy = {}, off = examPdfOffset(DB.get(K.T).find(function(x) { return x.id === testId; })), autoSub = examIsAuto(s);
     (s.evaluations || []).forEach(function(e) { if (e.format === 'Subjective') maxBy[e.qNo] = Number(e.marks); });
+    if (autoSub) { maxBy = {}; examStructList(it.questions).forEach(function(l) { maxBy[l.no] = l.max; }); }       // the marks are printed in the PDF paper: the reply gives them
     var qs = (Array.isArray(it.questions) ? it.questions : []).map(function(q) {
       var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, ''));
       var pos = examPos(q, off);
-      return { qNo: no, awarded: examHalfMarks(q.awarded || q.marks, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
+      return { qNo: no, max: maxBy[no], awarded: examHalfMarks(q.awarded || q.marks, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
     }).filter(function(q) { return maxBy[q.qNo] !== undefined; });
     var total = qs.reduce(function(a, q) { return a + q.awarded; }, 0);
     // the detailed report (overall, question table, E1 E2 … boxes, general feedback)
     var det = fbNormDetail(it);
     det.errors.forEach(function(e) { if (e.pdfPage > off) e.page = e.pdfPage - off; });
     if (!det.qtable.length) det.qtable = qs.map(function(q) { return { q: 'Q' + q.qNo, verdict: fbVerdictOf(q.verdict, q.awarded, maxBy[q.qNo]), note: q.note || (q.awarded + ' / ' + maxBy[q.qNo]) }; });
-    examPreview.push({ subId: s.id, name: s.studentName, max: s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit }) });
+    examPreview.push({ subId: s.id, name: s.studentName, max: autoSub ? Object.keys(maxBy).reduce(function(a, k) { return a + maxBy[k]; }, 0) : s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit }) });
   });
   if (!examPreview.length) { box.innerHTML = '<p style="color:#fca5a5;">No student of this exam was found in the reply' + (unknown.length ? ' (numbers: ' + esc(unknown.join(', ')) + ')' : '') + '.</p>'; return; }
   box.innerHTML = (arr._cut ? '<p style="color:#fcd34d; font-size:0.82rem;">⚠️ The reply was cut off at the end — only the complete students are shown. Ask the AI to “continue” for the rest.</p>' : '') +

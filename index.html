@@ -3988,7 +3988,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261223005702';
+var APP_BUILD = '20261224003155';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -14784,10 +14784,10 @@ function ebPdfPaperHtml(st) {
   var list = ebPdfMarksList(st.pdfPaperMarks), tot = list.reduce(function(a, b) { return a + b; }, 0), on = ebPdfOn(st);
   return '<div style="background:#090d16; border:1px solid #38bdf8; border-radius:12px; padding:12px; margin:0 0 12px 0;">' +
     '<div style="font-weight:900; color:#7dd3fc;">📎 Question paper as a PDF <span style="font-weight:600; font-size:0.76rem; color:var(--text-muted);">(optional — use it instead of picking questions)</span></div>' +
-    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">Upload your own paper (PDF, up to 10 MB). Students see it on the exam page, and it becomes page 2 of every checked copy. Type the <b>marks of each question in the order of the paper</b>, e.g. <b>5x2, 2x10</b> (five 2-mark + two 10-mark questions) or <b>2,2,2,2,2,10,10</b>. The total adds up by itself (a 30-mark or an 80-mark paper, any).</div>' +
+    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">Upload your own paper (PDF, up to 10 MB) — <b>the question numbers are the ones printed in your PDF</b>, nothing to number here. Students see it on the exam page, and it becomes page 2 of every checked copy. Only the <b>marks</b> are needed (for the total and the marking): type them <b>in the order of the questions in the PDF</b>, e.g. <b>5x2, 2x10</b> (five 2-mark questions, then two 10-mark ones) or <b>2,2,2,2,2,10,10</b>. The total adds up by itself.</div>' +
     '<input type="file" accept="application/pdf,.pdf" class="input" style="margin:0 0 6px 0;" onchange="ebPdfPick(this)">' +
     (on ? '<div style="font-size:0.82rem; color:#86efac; margin-bottom:6px;">✅ ' + esc(st.pdfPaper ? st.pdfPaper.name : 'The saved question paper') + (st.pdfPaper || st.pdfPaperPages ? ' (' + (st.pdfPaper ? st.pdfPaper.pages : st.pdfPaperPages) + ' page(s))' : '') + ' <button type="button" class="btn btn-slate btn-xs" onclick="ebPdfRemove()">✕ Remove the PDF</button></div>' : '') +
-    '<label class="label" style="font-size:0.74rem;">Marks of each question</label><input type="text" class="input" style="margin:0 0 6px 0;" placeholder="e.g. 5x2, 2x10" value="' + escA(st.pdfPaperMarks || '') + '" oninput="ebPdfMarks(this.value)">' +
+    '<label class="label" style="font-size:0.74rem;">Marks of each question, in the order of the PDF (Q1, Q2 … as printed in it)</label><input type="text" class="input" style="margin:0 0 6px 0;" placeholder="e.g. 5x2, 2x10" value="' + escA(st.pdfPaperMarks || '') + '" oninput="ebPdfMarks(this.value)">' +
     '<div id="eb-pdf-total" style="font-size:0.88rem;">' + (list.length ? '<b style="color:#fcd34d;">Total: ' + tot + ' marks</b> (' + list.length + ' questions: ' + list.join(' + ') + ')' : '<span style="color:var(--text-muted);">No marks typed yet.</span>') + '</div>' +
   '</div>';
 }
@@ -15106,7 +15106,9 @@ function renderExamBuilderModalBody() {
     return a + Number(st.qMarks && st.qMarks[q.id] > 0 ? st.qMarks[q.id] : (wr ? 1 : (mixed && !hasOptions(q) ? st.subjMarks : st.marksPerQuestion)));
   }, 0);
   var subjLike = st.examFormatMode === 'Subjective' || mixed;
-  if (wr) { short = !pickList.length; if (!pickList.length) totalMarks = 0; }   // a written paper: only the picked questions count
+  var pdfQ = (wr && ebPdfOn(st)) ? ebPdfMarksList(st.pdfPaperMarks) : null;     // a PDF paper: the questions are in the PDF, only their marks are typed
+  if (pdfQ) { short = !pdfQ.length; totalMarks = pdfQ.reduce(function(a, b) { return a + b; }, 0); }
+  else if (wr) { short = !pickList.length; if (!pickList.length) totalMarks = 0; }   // a written paper: only the picked questions count
 
   var modeBtn = function(val, label) {
     return '<button type="button" class="btn btn-sm ' + (st.examFormatMode === val ? 'btn-amber' : 'btn-slate') + '" onclick="ebSet(\'examFormatMode\', \'' + val + '\', true)">' + label + '</button>';
@@ -15238,10 +15240,10 @@ function renderExamBuilderModalBody() {
     '</div>' +
 
     '<div style="padding:10px 12px; border-radius:10px; background:' + (short ? 'rgba(220,38,38,0.15)' : 'rgba(5,150,105,0.15)') + '; font-size:0.84rem; margin-bottom:12px;">' +
-      (short ? '⚠️ ' : '✅ ') + (wr ? '<b>' + pickList.length + '</b> question(s) in this paper' : '<b>' + avail + '</b> question(s) available for this exam') +
+      (short ? '⚠️ ' : '✅ ') + (pdfQ ? (pdfQ.length ? '<b>' + pdfQ.length + '</b> question(s) in the PDF paper' : 'PDF paper: type the marks of its questions above') : wr ? '<b>' + pickList.length + '</b> question(s) in this paper' : '<b>' + avail + '</b> question(s) available for this exam') +
       (pickList.length || wr ? '' : ' <span style="color:var(--text-muted);">(Easy ' + avD.Easy + ' • Medium ' + avD.Medium + ' • Hard ' + avD.Hard + ')</span>') +
       (excl.length ? ' <span style="color:var(--text-muted);">(left out: ' + excl.join(', ') + ')</span>' : '') +
-      (mixShort.length ? ' — not enough: ' + mixShort.join(', ') + '. Tick more chapters or lower the numbers.' : (short ? (wr ? ' — no question yet: fill the 📐 plan above and press “Pick the questions”, or tick questions by hand.' : ' — you asked for ' + N + '. Select more chapters or lower the number.') : '')) +
+      (mixShort.length ? ' — not enough: ' + mixShort.join(', ') + '. Tick more chapters or lower the numbers.' : (short ? (pdfQ ? '' : wr ? ' — no question yet: fill the 📐 plan above and press “Pick the questions”, or tick questions by hand.' : ' — you asked for ' + N + '. Select more chapters or lower the number.') : '')) +
       (!pickList.length && st.variety && !mixed && avail > N ? '<br>🎯 Each student gets a different set of ' + N + ' from a pool of up to ' + Math.min(avail, N * 3) + '.' : '') +
       '<br><span style="color:#fcd34d; font-weight:800;">Total marks: ' + totalMarks + '</span>' +
     '</div>' +
@@ -21750,7 +21752,7 @@ function examCopyPrompt(testId) {
     'I am attaching ' + batch.length + ' PDF file(s): handwritten answer sheets of a subjective test. Each file name starts with the student\'s number (studentId).\n\n' +
     'TEST: ' + (test.title || '') + '\nCLASS: ' + (test.targetBatch || '') + '\n' +
     'Each student may have DIFFERENT questions — use the list for that student. The student wrote the question numbers (Q1, Q2 …) in the notebook. The first page of every file shows the student\'s name, ACSM ID and their questions.\n' +
-    (test.hasPaperPdf ? 'The QUESTIONS are in the question-paper PDF pages that follow the first page of each file (there are no typed questions or model answers): read them from there, solve them yourself, and check the handwriting that comes after the question paper. "pdfPage" counts EVERY page of the file, the first page being 1.\n' : '') + '\n' +
+    (test.hasPaperPdf ? 'The QUESTIONS are in the question-paper PDF pages that follow the first page of each file (there are no typed questions or model answers): read them from there (Q1, Q2 … below are the question numbers PRINTED in that paper, with the marks the teacher set for each — give no more than those marks), solve them yourself, and check the handwriting that comes after the question paper. "pdfPage" counts EVERY page of the file, the first page being 1.\n' : '') + '\n' +
     (examAllMode[testId] ? 'This is a RE-CHECK: check every sheet again from the beginning, carefully and independently.\n\n' : '') +
     students + '\n\n' +
     'FOR EACH STUDENT:\n' +

@@ -322,6 +322,7 @@
     #tab-btn-qbank     { --acc: #14b8a6; --acc-bg: rgba(20,184,166,0.16); }
     #tab-btn-tests     { --acc: #ef4444; --acc-bg: rgba(239,68,68,0.16); }
     #tab-btn-pyq       { --acc: #6366f1; --acc-bg: rgba(99,102,241,0.16); }
+    #tab-btn-mock      { --acc: #0891b2; --acc-bg: rgba(8,145,178,0.16); }
     #tab-btn-students  { --acc: #22c55e; --acc-bg: rgba(34,197,94,0.16); }
     #tab-btn-fees      { --acc: #059669; --acc-bg: rgba(5,150,105,0.18); }
     #tab-btn-results   { --acc: #ec4899; --acc-bg: rgba(236,72,153,0.16); }
@@ -1442,6 +1443,7 @@
         <button type="button" onclick="switchAdminTab('complaints')" id="tab-btn-complaints" class="btn btn-slate" style="margin-left:18px; width:calc(100% - 18px); font-size:0.86rem;">🚩 Complaints <span id="nav-cmp-badge" class="nav-badge hidden" style="position:static; margin-left:auto;">0</span></button>
         <button type="button" onclick="switchAdminTab('formula')" id="tab-btn-formula" class="btn btn-slate">📐 Formula Sheets</button>
         <button type="button" onclick="switchAdminTab('books')" id="tab-btn-books" class="btn btn-slate">📖 Books</button>
+        <button type="button" onclick="switchAdminTab('mock')" id="tab-btn-mock" class="btn btn-slate">📝 Mock Test &amp; Solution</button>
         <button type="button" onclick="switchAdminTab('chat')" id="tab-btn-chat" class="btn btn-slate">💬 Chat <span id="nav-chat-badge" class="nav-badge hidden" style="position:static; margin-left:auto;">0</span></button>
         <button type="button" onclick="switchAdminTab('inputq')" id="tab-btn-inputq" class="btn btn-slate">📥 Input Questions</button>
         <button type="button" onclick="switchAdminTab('qbank')" id="tab-btn-qbank" class="btn btn-slate">🗂️ Question Bank</button>
@@ -3988,7 +3990,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261224132610';
+var APP_BUILD = '20261224135015';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -4758,7 +4760,7 @@ function switchAdminTab(tab) {
   // Test → two parts: online (MCQ) and subjective
   if (tab === 'tests-mcq') testsView = 'MCQ';
   else if (tab === 'tests-subj') testsView = 'Subjective';
-  var tabs = ['home', 'dash', 'notices', 'inputq', 'qbank', 'tests', 'tests-mcq', 'tests-subj', 'jee', 'students', 'fees', 'results', 'analytics', 'hw', 'pyq', 'videos', 'formula', 'drive', 'backup', 'chat', 'devices', 'usage', 'books', 'ranker', 'complaints'];
+  var tabs = ['home', 'dash', 'notices', 'inputq', 'qbank', 'tests', 'tests-mcq', 'tests-subj', 'jee', 'students', 'fees', 'results', 'analytics', 'hw', 'pyq', 'videos', 'formula', 'mock', 'drive', 'backup', 'chat', 'devices', 'usage', 'books', 'ranker', 'complaints'];
   for (var i = 0; i < tabs.length; i++) {
     var t = tabs[i];
     var b = document.getElementById('tab-btn-' + t);
@@ -4785,7 +4787,7 @@ function switchAdminTab(tab) {
   else if (tab === 'ranker') renderAdminRankerContent();
   else if (tab === 'complaints') renderAdminComplaintsContent();
   else if (tab === 'analytics') renderAdminAnalyticsContent();
-  else if (tab === 'pyq' || tab === 'formula' || tab === 'books') renderAdminPapersContent(tab);
+  else if (tab === 'pyq' || tab === 'formula' || tab === 'books' || tab === 'mock') renderAdminPapersContent(tab);
   else if (tab === 'videos') renderAdminVideosContent();
   else if (tab === 'hw') renderAdminHwContent();
   else if (tab === 'drive') renderAdminDriveContent();
@@ -7198,6 +7200,7 @@ var SD_ITEMS = [
   ['📹', 'Class Videos', 'videos', '#dc2626'],
   ['📐', 'Formula Sheets', 'formula', '#a855f7'],
   ['📖', 'Books', 'books', '#d97706'],
+  ['📝', 'Mock Test & Solution', 'mock', '#0891b2'],
   ['📊', 'My Analytics', 'analytics', '#0ea5e9'],
   [null, ''],
   ['🏫', 'About', 'about', '#0d9488'],
@@ -7525,7 +7528,7 @@ function sdExtraTabHtml(u, uClass) {
   if (studentTab === 'devices') return studentDevicesHtml(u);
   if (studentTab === 'chat') return studentChatHtml(u);
   if (studentTab === 'ranker') return studentRankerHtml(u);
-  if (studentTab === 'pyq' || studentTab === 'formula' || studentTab === 'books') return renderStudentPapersHtml(studentTab, uClass);
+  if (studentTab === 'pyq' || studentTab === 'formula' || studentTab === 'books' || studentTab === 'mock') return renderStudentPapersHtml(studentTab, uClass);
   if (studentTab === 'hw') return renderStudentHwHtml(u);
   if (studentTab === 'videos') return renderStudentVideosHtml(u);
   if (studentTab === 'analytics') {
@@ -7746,7 +7749,7 @@ function renderStudentDashContent(live) {
   } else if (studentTab === 'about') {
     if (window.FBAPI) FBAPI.watchGallery();
     html += renderInstituteHomeHtml(true);
-  } else if (studentTab === 'profile' || studentTab === 'chat' || studentTab === 'books' || studentTab === 'hw' || studentTab === 'pyq' || studentTab === 'formula' || studentTab === 'analytics' || studentTab === 'tests' || studentTab === 'completed' || studentTab === 'examalert' || studentTab === 'help' || studentTab === 'ranker' || studentTab === 'devices' || studentTab === 'videos') {
+  } else if (studentTab === 'profile' || studentTab === 'chat' || studentTab === 'books' || studentTab === 'mock' || studentTab === 'hw' || studentTab === 'pyq' || studentTab === 'formula' || studentTab === 'analytics' || studentTab === 'tests' || studentTab === 'completed' || studentTab === 'examalert' || studentTab === 'help' || studentTab === 'ranker' || studentTab === 'devices' || studentTab === 'videos') {
     html += sdExtraTabHtml(u, uClass);
   } else if (studentTab === 'fees') {
     var payCfg = DB.getPayConfig();
@@ -15941,9 +15944,10 @@ var pyqCache = null, pyqLoading = false, pyqClassFilter = 'ALL';
 var PAPER_KINDS = {
   pyq: { icon: '📚', title: 'Previous Year Questions', short: 'PYQ', noun: 'question paper', tab: 'pyq', ph: 'e.g. WBCHSE Mathematics 2023', showYear: true },
   formula: { icon: '📐', title: 'Formula Sheets', short: 'Formula Sheet', noun: 'formula sheet', tab: 'formula', ph: 'e.g. Integration formulas', showYear: false },
+  mock: { icon: '📝', title: 'Mock Test & Solution', short: 'Mock Test', noun: 'mock test or solution', tab: 'mock', ph: 'e.g. Mock Test 1 — Question Paper (or Solution)', showYear: false },
   books: { icon: '📖', title: 'Books', short: 'Book', noun: 'book', tab: 'books', ph: 'e.g. Class 12 Mathematics Part 1', showYear: false, extra: 'Writer / Publisher', extraPh: 'e.g. S. N. Dey', maxMb: 30, header: true }
 };
-function paperKind(p) { return p.kind === 'formula' ? 'formula' : (p.kind === 'books' ? 'books' : (p.kind === 'video' ? 'video' : 'pyq')); }
+function paperKind(p) { return p.kind === 'formula' ? 'formula' : (p.kind === 'mock' ? 'mock' : p.kind === 'books' ? 'books' : (p.kind === 'video' ? 'video' : 'pyq')); }
 
 // ================= 📹 CLASS VIDEOS (YouTube "Unlisted") =================
 // The teacher uploads a class recording (or a live class) to YouTube as "Unlisted" and pastes its link here.
@@ -16208,9 +16212,9 @@ function loadPyq(force) {
     showToast('Could not load the PDFs' + (e && e.code === 'permission-denied' ? ' (publish the new Firestore rules).' : '.'), 'error');
   }).then(function() {
     pyqLoading = false;
-    if (cloud.role === 'admin' && (currentAdminTab === 'pyq' || currentAdminTab === 'formula' || currentAdminTab === 'books')) renderAdminPapersContent(currentAdminTab);
+    if (cloud.role === 'admin' && (currentAdminTab === 'pyq' || currentAdminTab === 'formula' || currentAdminTab === 'books' || currentAdminTab === 'mock')) renderAdminPapersContent(currentAdminTab);
     if (cloud.role === 'admin' && currentAdminTab === 'videos') renderAdminVideosContent();
-    if (cloud.role === 'student' && (studentTab === 'pyq' || studentTab === 'formula' || studentTab === 'books' || studentTab === 'videos')) renderStudentDashContent(true);
+    if (cloud.role === 'student' && (studentTab === 'pyq' || studentTab === 'formula' || studentTab === 'books' || studentTab === 'mock' || studentTab === 'videos')) renderStudentDashContent(true);
     if (cloud.role === 'student' && typeof fillStudentMenu === 'function') fillStudentMenu();
   });
 }
@@ -16410,14 +16414,14 @@ async function savePyq(kind) {
     var data = await readAsDataUrl(f);
     if (data.indexOf('data:application/pdf') !== 0) data = 'data:application/pdf;base64,' + data.split(',')[1];
     var yearEl = document.getElementById('pyq-year');
-    var meta = { id: (kind === 'formula' ? 'fs_' : (kind === 'books' ? 'bk_' : 'pyq_')) + Date.now(), kind: kind, title: title, cls: document.getElementById('pyq-cls').value, bg: clsPickedBoard(document.getElementById('pyq-cls')) || 'ALL', year: yearEl ? yearEl.value : '', board: document.getElementById('pyq-board').value.trim(), sizeKb: Math.round(f.size / 1024), addedAt: Date.now() };
+    var meta = { id: (kind === 'formula' ? 'fs_' : (kind === 'mock' ? 'mk_' : kind === 'books' ? 'bk_' : 'pyq_')) + Date.now(), kind: kind, title: title, cls: document.getElementById('pyq-cls').value, bg: clsPickedBoard(document.getElementById('pyq-cls')) || 'ALL', year: yearEl ? yearEl.value : '', board: document.getElementById('pyq-board').value.trim(), sizeKb: Math.round(f.size / 1024), addedAt: Date.now() };
     var drive = DRIVE_ENABLED ? driveById(driveCfg().pyqDrive) : null;
     var inDrive = false;
     if (drive && driveKey()) {
       // into the Google Drive chosen for PYQ / Formula / Books (☁️ Storage)
       st.textContent = 'Uploading to your Google Drive… please wait';
       try {
-        var up = await driveUpload(drive, 'public', [kind === 'formula' ? 'Formula Sheets' : (kind === 'books' ? 'Books' : 'PYQ'), meta.cls === 'ALL' ? 'All classes' : meta.cls], title + (meta.year ? ' ' + meta.year : ''), data);
+        var up = await driveUpload(drive, 'public', [kind === 'formula' ? 'Formula Sheets' : (kind === 'mock' ? 'Mock Test and Solution' : kind === 'books' ? 'Books' : 'PYQ'), meta.cls === 'ALL' ? 'All classes' : meta.cls], title + (meta.year ? ' ' + meta.year : ''), data);
         meta.driveId = drive.id; meta.fileId = up.id; meta.fileUrl = up.url;
         await FBAPI.pyqMetaSave(meta);
         inDrive = true;
@@ -18565,26 +18569,29 @@ function pdfSafeText(s) {
 }
 var INK_FONT = "Kalam, 'Segoe Print', 'Bradley Hand', 'Noto Sans Bengali', cursive";
 // the teacher's red-pen writing as a picture (Kalam handwriting, a faint white halo so it reads over the ruled lines)
-function inkTextCanvas(text, maxW, fsPt) {
+function inkTextCanvas(parts, maxW, fsPt) {
+  if (typeof parts === 'string') parts = [{ t: parts, c: '#c8102e' }];
   var S = 3, fs = fsPt * S, W = Math.round(maxW * S), c = document.createElement('canvas'), g = c.getContext('2d');
   var font = 'bold ' + fs + 'px ' + INK_FONT; g.font = font;
-  var words = texToReadable(text).split(/\s+/).filter(Boolean), lines = [], cur = '';
-  words.forEach(function(w) { var t2 = cur ? cur + ' ' + w : w; if (g.measureText(t2).width > W - fs * 0.4 && cur) { lines.push(cur); cur = w; } else cur = t2; });
-  if (cur) lines.push(cur);
-  lines = lines.slice(0, 4);
+  var lines = [];
+  parts.forEach(function(pt) {
+    var words = texToReadable(pt.t || '').split(/\s+/).filter(Boolean), cur = '';
+    words.forEach(function(w) { var t2 = cur ? cur + ' ' + w : w; if (g.measureText(t2).width > W - fs * 0.4 && cur) { lines.push({ s: cur, c: pt.c }); cur = w; } else cur = t2; });
+    if (cur) lines.push({ s: cur, c: pt.c });
+  });
+  lines = lines.slice(0, 6);
   if (!lines.length) return null;
-  var mw = 0; lines.forEach(function(l) { mw = Math.max(mw, g.measureText(l).width); });
+  var mw = 0; lines.forEach(function(l) { mw = Math.max(mw, g.measureText(l.s).width); });
   var lh = fs * 1.3, pad = fs * 0.25;
   c.width = Math.ceil(mw + pad * 2); c.height = Math.ceil(lines.length * lh + pad * 2);
   g = c.getContext('2d'); g.font = font; g.textBaseline = 'top'; g.lineJoin = 'round';
   lines.forEach(function(l, i) {
-    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = fs * 0.28; g.strokeText(l, pad, pad + i * lh);
-    g.fillStyle = '#c8102e'; g.fillText(l, pad, pad + i * lh);
+    g.strokeStyle = 'rgba(255,255,255,0.9)'; g.lineWidth = fs * 0.3; g.strokeText(l.s, pad, pad + i * lh);
+    g.fillStyle = l.c || '#c8102e'; g.fillText(l.s, pad, pad + i * lh);
   });
   c._w = c.width / S; c._h = c.height / S;
   return c;
-}
-async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix, ink) {
+}async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix, ink) {
   try { if (document.fonts && document.fonts.load) await withTimeout(Promise.all([document.fonts.load('700 28px Kalam', 'Ab1'), document.fonts.load('400 28px Kalam', 'Ab1')]), 5000); } catch (eF) {}
   var L = await loadPdfLib(), doc;
   if (Array.isArray(fileData)) {                        // a copy sent as photos: one PDF page per photo
@@ -18623,6 +18630,10 @@ async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix, ink) 
     // ⭕ a WRONG answer: a red-pen ring around it (a little bigger than the box, like a teacher's circle)
     // ▭ a SLIP (answer right, statement / notation wrong): an orange BOX around it instead of a ring
     var cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, rx = (x2 - x1) / 2 + VW * 0.015, ry = (y2 - y1) / 2 + VH * 0.012;
+    if (!slip) {
+      var sa = map(x1, cy), sb = map(x2, cy);
+      p.drawLine({ start: { x: sa[0], y: sa[1] }, end: { x: sb[0], y: sb[1] }, thickness: lw * 0.9, color: col, opacity: 0.8 });
+    }
     if (slip) {
       p.drawRectangle(Object.assign(rect(cx - rx, cy - ry, cx + rx, cy + ry), { borderColor: col, borderWidth: lw, color: col, opacity: 0.06, borderOpacity: 0.95 }));
     } else {
@@ -18757,16 +18768,27 @@ async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix, ink) 
       }
     }
     // handwritten words: beside a ring or a place ('write'), right of it, else below, else left
-    if ((K1.t === 'write' || K1.t === 'ring') && K1.text && kr === 0) {
+    if ((K1.t === 'write' || K1.t === 'ring') && (K1.text || K1.fix) && kr === 0) {
       try {
-        var wc = inkTextCanvas(K1.text, KVW * 0.34, Math.max(11, KVW / 36));
+        var wc = inkTextCanvas(K1.t === 'ring' ? [K1.text ? { t: 'Mistake: ' + K1.text, c: '#15803d' } : null, K1.fix ? { t: '\u2192 ' + K1.fix, c: '#c8102e' } : null].filter(Boolean) : [{ t: K1.text, c: '#c8102e' }], KVW * 0.42, Math.max(13, KVW / 30));
         if (wc) {
           var wp = await doc.embedPng(Uint8Array.from(atob(wc.toDataURL('image/png').split(',')[1]), function(c) { return c.charCodeAt(0); }));
           var ex = K1.t === 'ring' ? KVW * 0.015 : 0, ey = K1.t === 'ring' ? KVH * 0.012 : 0;
-          var cand = [[kx2 + ex + gapK, kcy - wc._h / 2], [kcx - wc._w / 2, ky2 + ey + gapK], [kx1 - ex - gapK - wc._w, kcy - wc._h / 2], [kcx - wc._w / 2, ky1 - ey - gapK - wc._h]];
+          var gapK2 = K1.t === 'ring' ? KVW * 0.03 : gapK; var cand = [[kx2 + ex + gapK2, kcy - wc._h / 2], [kcx - wc._w / 2, ky2 + ey + gapK2], [kx1 - ex - gapK2 - wc._w, kcy - wc._h / 2], [kcx - wc._w / 2, ky1 - ey - gapK2 - wc._h]];
           var okc = function(s) { return s[0] >= 0 && s[0] + wc._w <= KVW && s[1] >= 0 && s[1] + wc._h <= KVH && !badges.some(function(b) { return b.p === kp && s[0] < b.x2 && s[0] + wc._w > b.x1 && s[1] < b.y2 && s[1] + wc._h > b.y1; }); };
           var sp2 = cand.filter(okc)[0] || [Math.max(2, Math.min(cand[0][0], KVW - wc._w - 2)), Math.max(2, Math.min(cand[0][1], KVH - wc._h - 2))];
           kp.drawImage(wp, { x: kmb.x + sp2[0], y: kmb.y + KVH - sp2[1] - wc._h, width: wc._w, height: wc._h });
+          if (K1.t === 'ring') {          // ➜ arrow from the ring to its note
+            var rcx = kcx, rcy = kcy, rrx = (kx2 - kx1) / 2 + ex, rry = (ky2 - ky1) / 2 + ey, dx0 = sp2[0] + wc._w / 2 - rcx, dy0 = sp2[1] + wc._h / 2 - rcy;
+            var s0 = 1 / Math.sqrt(Math.pow(dx0 / rrx, 2) + Math.pow(dy0 / rry, 2) + 1e-9), px0 = rcx + dx0 * s0, py0 = rcy + dy0 * s0;
+            var qx0 = Math.max(sp2[0], Math.min(px0, sp2[0] + wc._w)), qy0 = Math.max(sp2[1], Math.min(py0, sp2[1] + wc._h));
+            if (Math.sqrt(Math.pow(qx0 - px0, 2) + Math.pow(qy0 - py0, 2)) > KVW * 0.01) {
+              var an = Math.atan2(qy0 - py0, qx0 - px0), hl2 = Math.max(7, KVW * 0.018);
+              kline(px0, py0, qx0, qy0, kl);
+              kline(qx0, qy0, qx0 - hl2 * Math.cos(an - 0.45), qy0 - hl2 * Math.sin(an - 0.45), kl);
+              kline(qx0, qy0, qx0 - hl2 * Math.cos(an + 0.45), qy0 - hl2 * Math.sin(an + 0.45), kl);
+            }
+          }
         }
       } catch (eW) {}
     }
@@ -18777,12 +18799,12 @@ async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix, ink) 
     try {
       // ∑ a note with maths: drawn by KaTeX (fractions, √, x₁ … as on the screen); otherwise / if that fails: plain letters
       var nc = null;
-      try { nc = await fbPenNoteKatex(N.e, N.slip, N.VW * 0.40); } catch (eK) { nc = null; }
-      if (!nc) nc = fbPenNoteCanvas(N.e, N.slip, N.VW * 0.40);
+      try { nc = await fbPenNoteKatex(N.e, N.slip, N.VW * 0.46); } catch (eK) { nc = null; }
+      if (!nc) nc = fbPenNoteCanvas(N.e, N.slip, N.VW * 0.46);
       if (!nc) continue;
       var png = await doc.embedPng(Uint8Array.from(atob(nc.toDataURL('image/png').split(',')[1]), function(c) { return c.charCodeAt(0); }));
       var bw = nc._w, bh = nc._h, mb2 = N.p.getMediaBox();
-      var gapX = N.VW * 0.012;
+      var gapX = N.VW * 0.03;
       // right of the ring, left of it, under it, above it — the first that is on the page and hides no marks
       var spots = [[N.cx + N.rx + gapX, N.cy - bh / 2], [N.cx - N.rx - gapX - bw, N.cy - bh / 2], [N.cx - bw / 2, N.cy + N.ry + gapX], [N.cx - bw / 2, N.cy - N.ry - gapX - bh]];
       var fits = function(s, k) { return k < 2 ? s[0] >= 0 && s[0] + bw <= N.VW : s[1] >= 0 && s[1] + bh <= N.VH; };
@@ -18793,6 +18815,18 @@ async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix, ink) 
       var bx = spot[0], by = spot[1];
       bx = Math.max(2, Math.min(bx, N.VW - bw - 2)); by = Math.max(2, Math.min(by, N.VH - bh - 2));
       N.p.drawImage(png, { x: mb2.x + bx, y: mb2.y + N.VH - by - bh, width: bw, height: bh });
+      // ➜ an arrow from the ring to the note
+      var ccx = bx + bw / 2, ccy = by + bh / 2, ddx = ccx - N.cx, ddy = ccy - N.cy;
+      var sk = 1 / Math.sqrt(Math.pow(ddx / N.rx, 2) + Math.pow(ddy / N.ry, 2) + 1e-9);
+      var ax = N.cx + ddx * sk, ay = N.cy + ddy * sk, qx = Math.max(bx, Math.min(ax, bx + bw)), qy = Math.max(by, Math.min(ay, by + bh));
+      var dist = Math.sqrt(Math.pow(qx - ax, 2) + Math.pow(qy - ay, 2));
+      if (dist > N.VW * 0.012) {
+        var ared = L.rgb(0.78, 0.06, 0.18), aw = Math.max(1.6, N.VW / 230), toP = function(x, y) { return { x: mb2.x + x, y: mb2.y + N.VH - y }; };
+        var ang = Math.atan2(qy - ay, qx - ax), hl = Math.max(7, N.VW * 0.018);
+        N.p.drawLine({ start: toP(ax, ay), end: toP(qx, qy), thickness: aw, color: ared, opacity: 0.95 });
+        N.p.drawLine({ start: toP(qx, qy), end: toP(qx - hl * Math.cos(ang - 0.45), qy - hl * Math.sin(ang - 0.45)), thickness: aw, color: ared, opacity: 0.95 });
+        N.p.drawLine({ start: toP(qx, qy), end: toP(qx - hl * Math.cos(ang + 0.45), qy - hl * Math.sin(ang + 0.45)), thickness: aw, color: ared, opacity: 0.95 });
+      }
     } catch (eN) {}
   }
   // 🔄 pages that came sideways / upside down are turned upright AFTER the marks were drawn (the marks turn with the page)
@@ -18812,13 +18846,13 @@ async function fbPenNoteKatex(e, slip, width) {
   try { h2c = await withTimeout(loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas'), 20000); } catch (x) { return null; }
   if (typeof h2c !== 'function') h2c = window.html2canvas;
   if (typeof h2c !== 'function') return null;
-  var S = 3, fsPt = Math.max(9.5, Math.min(14, width / 17)), col = '#c8102e';
+  var S = 3, fsPt = Math.max(12, Math.min(19, width / 13)), col = '#c8102e', colG = '#15803d';
   var FONT = INK_FONT;
   var host = document.createElement('div');
   host.style.cssText = 'position:fixed; left:-14000px; top:0; pointer-events:none;';
   var d = document.createElement('div');
   d.style.cssText = 'display:inline-block; max-width:' + Math.round(width) + 'px; box-sizing:border-box; font-family:' + FONT + '; font-size:' + fsPt + 'px; line-height:1.6; padding:' + (fsPt * 0.3).toFixed(1) + 'px; background:rgba(255,255,255,0.72); overflow-wrap:break-word;';
-  d.innerHTML = '<div style="font-weight:700; color:' + col + ';">' + esc(String(e.tag || '!')) + (topRaw ? ' · ' + mxa(topRaw) : '') + '</div>' +
+  d.innerHTML = '<div style="font-weight:700; color:' + colG + ';">' + esc(String(e.tag || '!')) + (topRaw ? ' · Mistake: ' + mxa(topRaw) : '') + '</div>' +
     (okRaw ? '<div style="font-weight:700; color:' + col + ';">\u2192 ' + mxa(okRaw) + '</div>' : '');
   host.appendChild(d); document.body.appendChild(host);
   try {
@@ -18840,7 +18874,7 @@ function fbPenNoteCanvas(e, slip, width) {
   if (top.length > 150) top = top.slice(0, 147) + '…';
   if (ok.length > 110) ok = ok.slice(0, 107) + '…';
   if (!top && !ok) return null;
-  var S = 3, fsPt = Math.max(9, Math.min(13, width / 19)), fs = fsPt * S, pad = fs * 0.3, W = Math.round(width * S);
+  var S = 3, fsPt = Math.max(11.5, Math.min(17, width / 14)), fs = fsPt * S, pad = fs * 0.3, W = Math.round(width * S);
   var FONT = INK_FONT;
   var c = document.createElement('canvas'), g = c.getContext('2d');
   var wrap = function(text, font) {
@@ -18851,7 +18885,7 @@ function fbPenNoteCanvas(e, slip, width) {
   };
   var tag = String(e.tag || '!');
   var f1 = 'bold ' + fs + 'px ' + FONT, f2 = 'bold ' + Math.round(fs * 0.95) + 'px ' + FONT;
-  var l1 = top ? wrap(tag + ' · ' + top, f1) : [tag], l2 = ok ? wrap('\u2192 ' + ok, f2) : [];
+  var l1 = top ? wrap(tag + ' · Mistake: ' + top, f1) : [tag], l2 = ok ? wrap('\u2192 ' + ok, f2) : [];
   var lh = fs * 1.28, H = Math.round(pad * 2 + l1.length * lh + l2.length * lh * 0.95);
   // the card is only as wide as its longest line
   g.font = f1; var mw = 0; l1.forEach(function(l) { mw = Math.max(mw, g.measureText(l).width); });
@@ -18862,7 +18896,7 @@ function fbPenNoteCanvas(e, slip, width) {
   g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillRect(0, 0, W, H);
   g.textBaseline = 'top';
   var y = pad;
-  g.font = f1; g.fillStyle = col; l1.forEach(function(l) { g.fillText(l, pad, y); y += lh; });
+  g.font = f1; g.fillStyle = '#15803d'; l1.forEach(function(l) { g.fillText(l, pad, y); y += lh; });
   g.font = f2; g.fillStyle = col; l2.forEach(function(l) { g.fillText(l, pad, y); y += lh * 0.95; });
   c._w = W / S; c._h = H / S;
   return c;
@@ -21670,8 +21704,7 @@ async function checkOneSheet(sub, test, fileData) {
 
 // ---- ✍️ marks written ON the student's pages ----
 // how marks are given (the same words for every checker)
-var EXAM_MARK_RULE = 'MARKING (follow strictly): marks of a question = its full marks × the part of the solution that is correct, rounded to the nearest half mark. Fully correct = full marks; about 70% correct = 70% of the marks; half correct = 50% of the marks (2-mark question → 1, 3-mark → 1.5, 5-mark → 2.5); wholly wrong, blank or a wrong method = 0. Every mistake (wrong step, sign slip, missing reason / unit, wrong final answer) also costs marks — the marks given must equal the correct part. Check the WHOLE sheet, every question, one after another.';
-function examHalfMarks(x, max) { return Math.max(0, Math.min(Number(max) || 0, Math.round((Number(x) || 0) * 2) / 2)); }
+var EXAM_MARK_RULE = 'MARKING (follow strictly): first read the question paper (and the solution / marking scheme, if one is attached) and split the marks of EVERY question into steps (method, each key step, the final answer). Give the student the steps that are right: marks of a question = the full marks printed for it × the part that is correct, then ROUND UP to the next half mark (never decimals like 0.3 or 0.75). Examples for a 4-mark question: all correct = 4; about 80% correct = 3.5 (half a mark cut); about 70% = 3; half correct = 2; a little correct = 1 or 0.5; wholly wrong, blank or a wrong method = 0. Any mistake in an answer costs at least half a mark, so a question with a mistake never gets its full marks. Every question is marked ONCE, with the marks printed in the paper: never count a question twice and never add up more than the total marks. Check the WHOLE sheet, every question, one after another, and compare each answer with the question as printed.';function examHalfMarks(x, max) { return Math.max(0, Math.min(Number(max) || 0, Math.ceil((Number(x) || 0) * 2 - 1e-9) / 2)); }
 function examBox(a) {
   if (!Array.isArray(a) || a.length !== 4) return null;
   var b = a.map(function(n) { return Math.max(0, Math.min(1000, Number(n) || 0)); });
@@ -21691,7 +21724,15 @@ function examIsAuto(sub) {
   if (!(Number(e[0].marks) > 0)) return true;
   // a PDF paper whose structure is still one single placeholder (even with a stray mark) is also read from the PDF
   var t = DB.get(K.T).find(function(x) { return x.id === sub.testId; });
-  return !!(t && t.hasPaperPdf && !t.paperMarksFixed);
+  // not fixed yet: the first checked sheet fixes it; already fixed with more questions: this sheet still has the old single placeholder and takes the fixed structure
+  return !!(t && t.hasPaperPdf && (!t.paperMarksFixed || (t.questions || []).length > 1));
+}
+// the questions + marks of a PDF-paper exam once the first sheet has fixed them (null while not fixed)
+function examFixedList(testId) {
+  var t = DB.get(K.T).find(function(x) { return x.id === testId; });
+  if (!t || !t.paperMarksFixed || (t.questions || []).length < 2) return null;
+  var l = examStructList((t.questions || []).map(function(q, i) { return { qNo: i + 1, max: q.marks }; }));
+  return l.length ? l : null;
 }
 function examStructList(qs) {
   var seen = {}, list = [];
@@ -21699,7 +21740,9 @@ function examStructList(qs) {
   return list.sort(function(a, b) { return a.no - b.no; });
 }
 function examRebuildAuto(sub, list) {
-  if (!examIsAuto(sub) || !list.length) return false;
+  if (!examIsAuto(sub)) return false;
+  list = examFixedList(sub.testId) || list;
+  if (!list.length) return false;
   var base = sub.evaluations[0];
   sub.evaluations = list.map(function(l) { return Object.assign({}, base, { qNo: l.no, qid: 'pq_' + sub.testId + '_' + l.no, marks: l.max, questionText: 'Question ' + l.no + ' — see the question paper PDF', awarded: 0, isCorrect: false, pending: true }); });
   sub.maxScore = list.reduce(function(a, l) { return a + l.max; }, 0);
@@ -21864,8 +21907,8 @@ function examCopyPrompt(testId) {
     '2. For every question find the student\'s answer, compare it with the model answer / solution and give marks from 0 to the full marks of that question. Give partial marks for correct steps; 0 if missing, blank or a wrong method.\n' +
     '   ' + EXAM_MARK_RULE + '\n' +
     '   The marks are written ON the page: for every answered question give "pdfPage" (page number in the PDF file, the cover page is page 1), "box": [ymin, xmin, ymax, xmax] (0–1000) around its FINAL ANSWER and "area": [ymin, xmin, ymax, xmax] around the WHOLE answer. Every mistake also gets an "errors" entry with "pdfPage" and "box" around the wrong lines (it is circled).\n' +
-    '   THE RED PEN — the writing of the teacher on the pages of the student. Give "ink": a list of marks, each {"t":"...","pdfPage":N,"box":[ymin,xmin,ymax,xmax] (0-1000),"text":"..."}. Types: "cross" = a wholly wrong answer (box around the WHOLE answer; give one for every question that gets 0); "strike" = rough work or anything not needed (ONE line through it); "ring" = the exact wrong part inside a sum (box around only those lines) with "text" = a few plain words on what is wrong and the right step, e.g. "sign: 3 - 7 = -4"; "tick" = a correct answer / correct graph; "step" = a correct step of a partly right sum, "text" = its marks: "1", "1/2" or "1 1/2" (the step marks of a question must add up to the marks awarded to it); "write" = a short note beside a place (a missing label on a graph, a missing unit). Whole or half marks only — never 0.3 or 0.75. A sum that is 50% right gets 50% of its marks, 70% right gets 70%, 80% right gets 80% (to the nearest half mark). In "text" use plain words and plain maths (3x+2, x^2, sqrt 3) — no LaTeX — at most 12 words.\n' +
-    '   GRAPHS: check every graph very carefully — the scale and the axes, each point plotted at its right place, the points joined correctly, the names / labels of the points and lines, the shape asked for. Put a "tick" on a correct graph. For a wrong point or line give a "ring". For something the student left out (a point with no name or no co-ordinates, a number missing on an axis, no scale written, no name of the figure) give a "write" whose box is the empty place where it should be written and whose "text" is the missing item, e.g. "P\'(4, 5)", "1 cm = 1 unit", "trapezium".\n' +
+    '   THE RED PEN — the writing of the teacher on the pages of the student. Give "ink": a list of marks, each {"t":"...","pdfPage":N,"box":[ymin,xmin,ymax,xmax] (0-1000),"text":"..."}. Types: "cross" = a wholly wrong answer (box around the WHOLE answer; give one for every question that gets 0); "strike" = rough work or anything not needed (ONE line through it); "ring" = a wrong part that is NOT already one of your "errors" (box around only those lines) with "text" = what the mistake is (a few plain words, written in green as "Mistake: ...") and "fix" = the right step (written in red after an arrow), e.g. "text":"sign slip in 3 - 7","fix":"3 - 7 = -4"; "tick" = a correct answer / correct graph; "step" = a correct step of a partly right sum, "text" = its marks: "1", "1/2" or "1 1/2" (the step marks of a question must add up to the marks awarded to it); "write" = a short note beside a place (a missing label on a graph, a missing unit). Whole or half marks only — never 0.3 or 0.75. A sum that is 50% right gets 50% of its marks, 70% right gets 70%, 80% right gets 80% (to the nearest half mark). In "text" use plain words and plain maths (3x+2, x^2, sqrt 3) — no LaTeX — at most 12 words.\n' +
+    '   Every mistake is written ONCE: in "errors" (circled, struck through, \"title\" = what is wrong, \"correct\" = the right step, both short and plain) or as one ink \"ring\" - never both for the same place. Never put two marks or two notes on the same line.\n   GRAPHS: check every graph very carefully — the scale and the axes, each point plotted at its right place, the points joined correctly, the names / labels of the points and lines, the shape asked for. Put a "tick" on a correct graph. For a wrong point or line give a "ring". For something the student left out (a point with no name or no co-ordinates, a number missing on an axis, no scale written, no name of the figure) give a "write" whose box is the empty place where it should be written and whose "text" is the missing item, e.g. "P\'(4, 5)", "1 cm = 1 unit", "trapezium".\n' +
     '3. If a question is not fully correct, write "mistake": EXACTLY where (which line / step) and what is wrong, quoting what the student wrote, plus what part was left out; and "hint": a worked solution about 90% complete (see HOW TO WRITE A HINT below) — NOT the final answer. Give every question a "verdict" ("correct" | "slip" | "wrong" | "skipped") and a short "note".\n' +
     '4. Write a short "remark" (2 sentences, encouraging, speaking to the student).\n' +
     '5. "resubmit": true if the student should correct the mistakes and upload again (any question below half marks, or missing work); otherwise false.\n' +
@@ -21874,7 +21917,7 @@ function examCopyPrompt(testId) {
     HINT80_RULE + '\n' +
     'Reply with ONLY a JSON array (no other text, no markdown), one object per student:\n' +
     '[{"studentId":"9876543210","questions":[{"qNo":1,"awarded":3,"pdfPage":2,"box":[400,100,450,600],"area":[120,60,460,940],"verdict":"slip","note":"answer right, sign slip in step 2 — see E1","chapter":"Quadratic Equations","lost":"last","mistake":"sign error in step 2","hint":"Step 1: check the derivative of \\\\(\\\\cos x\\\\). Step 2: …"}],"remark":"...",' +
-    '"overall":"2–3 sentences on the whole sheet","ink":[{"t":"cross","pdfPage":9,"box":[200,60,420,940],"text":""},{"t":"ring","pdfPage":9,"box":[500,100,560,700],"text":"sign: 3 - 7 = -4"},{"t":"step","pdfPage":10,"box":[300,100,360,600],"text":"1"},{"t":"write","pdfPage":11,"box":[420,80,470,300],"text":"P\'(4, 5)"},{"t":"tick","pdfPage":11,"box":[100,100,900,900],"text":""}],"errors":[{"tag":"E1","q":"Q1","severity":"slip","title":"sign slip in step 2","written":"what the student wrote","correct":"the correct working","feedback":"why and how to avoid it","page":2,"box":[120,60,380,940]}],' +
+    '"overall":"2–3 sentences on the whole sheet","ink":[{"t":"cross","pdfPage":9,"box":[200,60,420,940],"text":""},{"t":"ring","pdfPage":9,"box":[500,100,560,700],"text":"sign slip in 3 - 7","fix":"3 - 7 = -4"},{"t":"step","pdfPage":10,"box":[300,100,360,600],"text":"1"},{"t":"write","pdfPage":11,"box":[420,80,470,300],"text":"P\'(4, 5)"},{"t":"tick","pdfPage":11,"box":[100,100,900,900],"text":""}],"errors":[{"tag":"E1","q":"Q1","severity":"slip","title":"sign slip in step 2","written":"what the student wrote","correct":"the correct working","feedback":"why and how to avoid it","page":2,"box":[120,60,380,940]}],' +
     '"strengths":["..."],"advice":["..."],"habits":[{"t":"Finish the last line","d":"..."}],"guardianNote":"...","timeTip":"...","mistakes":["Q2: ..."],"hints":["Q2: ..."],"resubmit":true}]\n' +
     'Write maths in LaTeX like \\\\(x^2\\\\) (double every backslash inside JSON). Return valid JSON only.';
   copyTextSafe(prompt, '📋 Prompt copied for ' + batch.length + ' student(s) — paste it in Claude / Gemini with the PDFs from the ZIP.');
@@ -21906,12 +21949,13 @@ function examCheckJson(testId) {
     if (!s) { unknown.push(p || '?'); return; }
     var maxBy = {}, off = examPdfOffset(DB.get(K.T).find(function(x) { return x.id === testId; })), autoSub = examIsAuto(s);
     (s.evaluations || []).forEach(function(e) { if (e.format === 'Subjective') maxBy[e.qNo] = Number(e.marks); });
-    if (autoSub) { maxBy = {}; examStructList(it.questions).forEach(function(l) { maxBy[l.no] = l.max; }); }       // the marks are printed in the PDF paper: the reply gives them
+    if (autoSub) { maxBy = {}; (examFixedList(testId) || examStructList(it.questions)).forEach(function(l) { maxBy[l.no] = l.max; }); }       // the marks are printed in the PDF paper: the reply gives them
     var qs = (Array.isArray(it.questions) ? it.questions : []).map(function(q) {
       var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, ''));
       var pos = examPos(q, off);
       return { qNo: no, max: maxBy[no], awarded: examHalfMarks(q.awarded || q.marks, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
     }).filter(function(q) { return maxBy[q.qNo] !== undefined; });
+    (function() { var seen = {}; qs = qs.filter(function(q) { if (seen[q.qNo]) return false; seen[q.qNo] = 1; return true; }); })();      // a question listed twice counts once
     var total = qs.reduce(function(a, q) { return a + q.awarded; }, 0);
     // ✍️ the red-pen marks: cross / strike / ring / tick / step / write — each on a page, in a box (0–1000)
     var inkList = (Array.isArray(it.ink) ? it.ink : []).map(function(k) {
@@ -21920,7 +21964,7 @@ function examCheckJson(testId) {
       if (['cross', 'strike', 'ring', 'tick', 'step', 'write'].indexOf(ty) === -1) return null;
       var pp = Number(k.pdfPage || k.pdf_page || 0), pg = pp > off ? Math.round(pp - off) : Math.round(Number(k.page) || 0), bx = examBox(k.box || k.box_2d);
       if (!pg || !bx) return null;
-      return { t: ty, page: pg, box: bx, text: String(k.text || '').trim().slice(0, 160) };
+      return { t: ty, page: pg, box: bx, text: String(k.text || '').trim().slice(0, 160), fix: String(k.fix || '').trim().slice(0, 160) };
     }).filter(Boolean).slice(0, 120);
     // the detailed report (overall, question table, E1 E2 … boxes, general feedback)
     var det = fbNormDetail(it);
@@ -22520,7 +22564,7 @@ async function examDownloadChecked(subId) {
     }
     saveBlobAs(new Blob([bytes], { type: 'application/pdf' }), (asciiOnly((s.studentName || s.studentId) + ' - ' + (s.testTitle || 'exam')).replace(/[\\\/:*?"<>|]+/g, ' ').trim()) + ' - checked.pdf');
     showToast('✅ Checked copy downloaded.', 'success');
-  } catch (e) { showToast('Could not make the checked copy — check the internet and try again, or ask your teacher.', 'error'); }
+  } catch (e) { console.warn('checked copy', e); showToast('Could not make the checked copy (' + String((e && e.message) || e).slice(0, 80) + ') — try again, or ask your teacher.', 'error'); }
   examCopyBusy = false;
 }
 

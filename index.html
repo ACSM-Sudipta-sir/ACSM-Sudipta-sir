@@ -3990,7 +3990,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261224135015';
+var APP_BUILD = '20261224140011';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -21409,13 +21409,23 @@ function renderAdminResultsContent(fromLoad) {
   var metas = (test && sheetMetaByTest[test.id]) || {};
 
   var testOpts = '<option value="ALL">All exams</option>' + tests.map(function(t) { return '<option value="' + escA(t.id) + '" ' + (resultsTestFilter === t.id ? 'selected' : '') + '>' + esc(t.title) + '</option>'; }).join('');
+  // 🆕 a new PDF came in after the teacher allowed the upload (or after the check): it has to be checked again — these rows go to the top
+  var isNewPdf = function(s) {
+    var m = metas[s.studentId]; if (!m || !subjective) return false;
+    var up = Number(m.uploadedAt || 0);
+    if (s.sheetReport) return up > Number(s.sheetReport.checkedAt || 0);
+    return !!Number(s.sheetOpenUntil || 0) && up > Number(s.sheetOpenUntil) - 48 * 3600000;
+  };
+  var newCount = subs.filter(isNewPdf).length;
+  if (subjective) subs = subs.slice().sort(function(a, b) { return (isNewPdf(b) ? 1 : 0) - (isNewPdf(a) ? 1 : 0); });
   var rows = subs.map(function(s) {
     var meta = metas[s.studentId];
+    var newPdf = isNewPdf(s);
     var pend = (s.evaluations || []).some(function(e) { return e.pending; });
     var redo = meta && s.sheetReport && Number(meta.uploadedAt || 0) > Number(s.sheetReport.checkedAt || 0);
-    var sheetCell = subjective ? '<td>' + (meta ? '<span class="badge badge-easy">📎 Uploaded</span>' + (meta.late ? ' <span class="badge badge-hard">late</span>' : '') + (redo ? '<br><span class="badge" style="background:#ca8a04; color:#fff;">🔁 corrected copy — check again</span>' : (s.sheetReport && s.sheetReport.resubmit ? '<br><span style="font-size:0.7rem; color:#fde68a;">asked to correct</span>' : '')) + (s.sheetReport ? '<br><span style="font-size:0.72rem; color:#fcd34d;">' + esc(s.sheetReport.grade) + (s.sheetReport.rank ? ' • #' + s.sheetReport.rank : '') + '</span>' : '') : '<span style="color:var(--text-muted); font-size:0.78rem;">—</span>') + '</td>' : '';
-    return '<tr>' +
-      '<td><b>' + esc(s.studentName) + '</b><br><span style="font-size:0.74rem; color:var(--text-muted);">ID: ' + esc(s.studentId) + '</span></td>' +
+    var sheetCell = subjective ? '<td>' + (meta ? '<span class="badge badge-easy">📎 Uploaded</span>' + (meta.late ? ' <span class="badge badge-hard">late</span>' : '') + (newPdf ? '<br><span class="badge" style="background:#dc2626; color:#fff; font-size:0.78rem;">🆕 NEW PDF — check again</span><br><span style="font-size:0.7rem; color:#fca5a5;">' + esc(fmtDateTime(meta.uploadedAt)) + '</span>' : '') + (redo ? '' : (s.sheetReport && s.sheetReport.resubmit ? '<br><span style="font-size:0.7rem; color:#fde68a;">asked to correct</span>' : '')) + (s.sheetReport ? '<br><span style="font-size:0.72rem; color:#fcd34d;">' + esc(s.sheetReport.grade) + (s.sheetReport.rank ? ' • #' + s.sheetReport.rank : '') + '</span>' : '') : '<span style="color:var(--text-muted); font-size:0.78rem;">—</span>') + '</td>' : '';
+    return '<tr' + (newPdf ? ' style="background:rgba(220,38,38,0.12);"' : '') + '>' +
+      '<td><b>' + esc(s.studentName) + '</b>' + (newPdf ? ' <span class="badge" style="background:#dc2626; color:#fff;">🆕 NEW</span>' : '') + '<br><span style="font-size:0.74rem; color:var(--text-muted);">ID: ' + esc(s.studentId) + '</span></td>' +
       '<td>' + esc(s.testTitle) + '</td>' +
       '<td style="color:#34d399; font-weight:800;">' + (Number(s.maxScore) > 0 ? s.score + ' / ' + s.maxScore : '—') + (pend ? '<br><span style="font-size:0.7rem; color:#fcd34d;">written part pending</span>' : '') + '</td>' +
       '<td style="font-size:0.78rem;">' + esc(s.submittedAt) + (Number(s.warnings) > 0 ? '<br><span class="badge badge-hard">⚠ ' + s.warnings + ' warning(s)</span>' : '') + (s.endedBy === 'violations' || s.endedBy === 'left-exam' ? '<br><span style="color:#fca5a5; font-size:0.72rem;">auto-submitted</span>' : '') + (s.endedBy === 'late-upload' ? '<br><span style="color:#fcd34d; font-size:0.72rem;">📎 sheet uploaded without the on-screen exam</span>' : '') + '</td>' +
@@ -21459,7 +21469,7 @@ function renderAdminResultsContent(fromLoad) {
       '<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
         '<h3 style="margin:0;">📈 Results, Alerts &amp; Answer Sheets</h3>' +
         '<select class="select" style="margin:0; max-width:320px;" onchange="resultsTestFilter=this.value; renderAdminResultsContent()">' + testOpts + '</select>' +
-      '</div></div>' + aiPanel +
+      '</div></div>' + (newCount ? '<div class="card" style="margin-bottom:14px; border:2px solid #dc2626; background:rgba(220,38,38,0.1);"><b style="color:#fca5a5;">🆕 ' + newCount + ' student(s) uploaded a NEW PDF</b> <span style="font-size:0.82rem; color:#fecaca;">— marked 🆕 NEW below. Check these sheets again. The mark goes away once you save the new check.</span></div>' : '') + aiPanel +
     '<div class="card"><div class="qb-table-wrap"><table class="qb-table"><thead><tr><th>Student</th><th>Exam</th><th>Score</th><th>Submitted</th>' + (subjective ? '<th>Answer sheet</th>' : '') + '<th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + missingSheetsHtml(test, subs, subjective);
 }
 // students of a written exam who have NO submission at all (could not submit): the teacher can upload their PDF

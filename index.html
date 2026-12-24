@@ -3988,7 +3988,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261224004822';
+var APP_BUILD = '20261224125205';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7483,10 +7483,10 @@ function studentProfileHtml(u, uClass, admin) {
     '<div class="grid-3" style="gap:8px; margin-bottom:8px;">' +
       anaTile('Average', pctTxt(a.avg), gradeOf(a.avg).label) +
       anaTile('Tests taken', a.count, a.missed.length ? '<span style="color:#fca5a5;">' + a.missed.length + ' missed</span>' : 'none missed') +
-      (admin ? '' : anaTile('Rank', my && my.rank ? '#' + my.rank : '—', cs ? 'of ' + cs.n + ' in ' + esc(cs.cls) : 'class data loading…')) +
+      (admin ? '' : anaTile('Rank', my && my.rank ? '#' + my.rank : '—', cs ? 'in ' + esc(cs.cls) : 'loading…')) +
     '</div>' +
     types.map(function(t) { return '<div class="pf-row"><span>' + t.label + '</span><b>' + t.n + ' test(s) • ' + pctTxt(t.avg) + '</b></div>'; }).join('') +
-    (admin ? '' : '<button type="button" class="btn btn-blue btn-sm btn-block" style="margin-top:10px;" onclick="setStudentTab(\'analytics\')">📊 Full analytics &amp; class comparison →</button>') + '</div>';
+    (admin ? '' : '<button type="button" class="btn btn-blue btn-sm btn-block" style="margin-top:10px;" onclick="setStudentTab(\'analytics\')">📊 Full analytics →</button>') + '</div>';
   return (admin ? '' : '<div class="page-title">👤 My Profile</div>') +
     '<div class="card" style="text-align:center;">' + sdAvatarHtml(u, 'sd-avatar sd-avatar-lg') +
       (admin ? (u.photoByStudent ? '<div style="font-size:0.74rem; color:var(--text-muted); margin-top:6px;">Photo uploaded by the student (one time).</div>' : '') : u.photoByStudent
@@ -9755,29 +9755,19 @@ function classCompareHtml(u) {
     var head = '<h4 style="margin:0 0 8px 0;">👥 ' + (isJeeFolder(g) ? 'My JEE course' : 'My class') + ' — ' + esc(g) + '</h4>';
     if (cs === undefined) return '<div class="card">' + head + '<p style="color:var(--text-muted); margin:0;">Loading the class comparison…</p></div>';
     if (!cs || !cs.n) return '<div class="card">' + head + '<p style="color:var(--text-muted); margin:0;">The class comparison appears after the first test results of your class.</p></div>';
+    // a student sees only his / her own numbers — never the class average, the top students, other marks or how many students there are
     var my = myStatsIn(u, cs);
-    // histogram (students in each 10% range) + ogive (students below each %), "▲ you" under my column
-    var dist = histOgiveSvg(cs.avgs || [], { mine: my.avg, label: 'Average % of the students of ' + g });
-    var top = (cs.top || []).map(function(t, i) {
-      return '<div class="pf-row"><span>' + ['🥇', '🥈', '🥉', '4.', '5.'][i] + ' ' + esc(t.nm) + '</span><b>' + Math.round(t.avg) + '%</b></div>';
-    }).join('');
     var tests = (cs.tests || []).slice(0, 10).map(function(t) {
       var s = mine.find(function(x) { return x.testId === t.id; });
-      var p = s ? subPct(s) : null;
-      var col = p === null ? '#94a3b8' : (p >= t.avg ? '#34d399' : '#f87171');
-      return '<tr><td>' + esc(t.title) + '</td><td style="font-weight:800; color:' + col + ';">' + pctTxt(p) + '</td><td>' + Math.round(t.avg) + '%</td><td>' + Math.round(t.high) + '%</td><td>' + t.n + '</td></tr>';
+      return '<tr><td>' + esc(t.title) + '</td><td style="font-weight:800;">' + pctTxt(s ? subPct(s) : null) + '</td></tr>';
     }).join('');
     return '<div class="card">' + head +
       '<div class="grid-3" style="gap:8px; margin-bottom:10px;">' +
-        anaTile('My average', pctTxt(my.avg), my.avg !== null && cs.classAvg !== null ? (my.avg >= cs.classAvg ? '<span style="color:#34d399;">above</span> class average' : '<span style="color:#f87171;">below</span> class average') : '') +
-        anaTile('Class average', pctTxt(cs.classAvg), cs.n + ' student(s) with results') +
-        anaTile('My rank', my.rank ? '#' + my.rank : '—', 'of ' + cs.n) +
-        anaTile('Top average', pctTxt(cs.top && cs.top[0] ? cs.top[0].avg : null), '') +
+        anaTile('My average', pctTxt(my.avg), '') +
+        anaTile('My rank', my.rank ? '#' + my.rank : '—', '') +
       '</div>' +
-      '<h4 style="margin:6px 0 4px 0; font-size:0.86rem;">📊 How the class scores — histogram &amp; ogive</h4>' + dist +
-      (top ? '<h4 style="margin:12px 0 4px 0; font-size:0.86rem;">🏆 Top students</h4>' + top : '') +
-      (tests ? '<h4 style="margin:12px 0 6px 0; font-size:0.86rem;">📝 Test by test</h4><div style="overflow-x:auto;"><table class="qb-table"><thead><tr><th>Test</th><th>Me</th><th>Class avg</th><th>Highest</th><th>Students</th></tr></thead><tbody>' + tests + '</tbody></table></div>' : '') +
-      '<p style="font-size:0.7rem; color:var(--text-muted); margin:8px 0 0 0;">Updated ' + fmtWhen(cs.updatedAt) + '. Only the class numbers and the top 5 are shown — not every student\'s marks.</p>' +
+      (tests ? '<h4 style="margin:12px 0 6px 0; font-size:0.86rem;">📝 Test by test</h4><div style="overflow-x:auto;"><table class="qb-table"><thead><tr><th>Test</th><th>My score</th></tr></thead><tbody>' + tests + '</tbody></table></div>' : '') +
+      '<p style="font-size:0.7rem; color:var(--text-muted); margin:8px 0 0 0;">Only your own marks are shown here.</p>' +
     '</div>';
   }).join('');
 }
@@ -10122,13 +10112,13 @@ function rankCardHtml(testId, waitText) {
   if (cloud.role !== 'student' || !currentUser) return '';
   loadStudentRanks(currentUser);
   var r = myRankIn(testId);
-  if (!r) return waitText ? '<div style="margin-top:8px; padding:7px 10px; border-radius:10px; background:#0f172a; border:1px dashed #334155; font-size:0.8rem; color:var(--text-muted);">🏆 ' + waitText + '</div>' : '';
+  if (String(testId).indexOf('hw_') === 0) return '';     // assessments have no rank for students
+  if (!r) return waitText ?'<div style="margin-top:8px; padding:7px 10px; border-radius:10px; background:#0f172a; border:1px dashed #334155; font-size:0.8rem; color:var(--text-muted);">🏆 ' + waitText + '</div>' : '';
   if (!r.me) return '';
-  var hw = r.d.kind === 'hw';
   return '<button type="button" class="rk-mini r' + Math.min(r.me.r, 4) + '" onclick="rankOpen=\'' + escA(r.d.id) + '\'; setStudentTab(\'ranker\')">' +
     '<span class="rk-mini-m">' + (medalOf(r.me.r) || '🎖️') + '</span>' +
-    '<span style="flex:1; text-align:left;"><b>Rank #' + r.me.r + '</b> of ' + r.d.n + ' in your class' +
-      '<small>' + (hw ? esc((hwGrade(r.me.p) || {}).label || r.me.gr || '') :r.me.s + ' / ' + r.me.m + ' • ' + Math.round(r.me.p) + '%') + ' • class average ' + pctTxt(r.d.avg) + '</small></span>' +
+    '<span style="flex:1; text-align:left;"><b>Rank #' + r.me.r + '</b>' +
+      '<small>' + r.me.s + ' / ' + r.me.m + ' • ' + Math.round(r.me.p) + '%</small></span>' +
     '<span style="font-size:0.78rem; opacity:0.85;">Rank card ›</span></button>';
 }
 
@@ -10138,7 +10128,14 @@ function loadStudentRanks(u, force) {
   if (!window.FBAPI || cloud.role !== 'student' || rankStuBusy) return;
   if (!force && rankStuCache && Date.now() - rankStuAt < 20 * 60000) return;   // 💰 at most every 20 minutes
   rankStuBusy = true;
-  FBAPI.rankForGroups(studentGroups(u)).then(function(list) { rankStuCache = list; })
+  // a student keeps only his / her own line of every rank list (no other names, marks, counts or averages) — and no assessment lists at all
+  FBAPI.rankForGroups(studentGroups(u)).then(function(list) {
+    rankStuCache = (list || []).filter(function(d) { return d.kind !== 'hw'; }).map(function(d) {
+      var me = (d.list || []).find(function(x) { return x.k === rankCode(u.id, d.testId); });
+      return { id: d.id, testId: d.testId, title: d.title, grp: d.grp, kind: d.kind, examAt: d.examAt, publishedAt: d.publishedAt,
+        list: me ? [{ k: me.k, r: me.r, s: me.s, m: me.m, p: me.p }] : [] };
+    });
+  })
     .catch(function() { if (!rankStuCache) rankStuCache = []; })
     .then(function() {
       rankStuBusy = false; rankStuAt = Date.now();
@@ -10148,32 +10145,26 @@ function loadStudentRanks(u, force) {
 function studentRankerHtml(u) {
   loadStudentRanks(u);
   var head = '<div class="page-title">🏆 Ranker</div>';
-  if (rankStuCache === null) return head + '<div class="card"><p style="margin:0; color:var(--text-muted);">Loading the rank lists…</p></div>';
+  if (rankStuCache === null) return head + '<div class="card"><p style="margin:0; color:var(--text-muted);">Loading your rank cards…</p></div>';
   var list = rankStuCache.slice().sort(function(a, b) { return (b.examAt || b.publishedAt || 0) - (a.examAt || a.publishedAt || 0); });
-  if (!list.length) return head + '<div class="card"><p style="margin:0; color:var(--text-muted);">No ranks yet. After an exam is over, the rank list of your class appears here.</p></div>';
+  if (!list.length) return head + '<div class="card"><p style="margin:0; color:var(--text-muted);">No ranks yet. After an exam is over, your rank card appears here.</p></div>';
   if (!rankOpen || !list.some(function(d) { return d.id === rankOpen; })) rankOpen = list[0].id;
   var chips = '<div class="rk-chips">' + list.map(function(d) {
     var me = (d.list || []).find(function(x) { return x.k === rankCode(u.id, d.testId); });
-    return '<button type="button" class="rk-chip' + (d.id === rankOpen ? ' on' : '') + '" onclick="rankOpen=\'' + escA(d.id) + '\'; renderStudentDashContent();"><b>' + esc(d.title) + '</b><span>' + (me ? medalOf(me.r) + ' #' + me.r + ' of ' + d.n : (d.kind === 'hw' ? 'not in list' : 'not taken')) + '</span></button>';
+    return '<button type="button" class="rk-chip' + (d.id === rankOpen ? ' on' : '') + '" onclick="rankOpen=\'' + escA(d.id) + '\'; renderStudentDashContent();"><b>' + esc(d.title) + '</b><span>' + (me ? medalOf(me.r) + ' #' + me.r : 'not taken') + '</span></button>';
   }).join('') + '</div>';
   var d = list.find(function(x) { return x.id === rankOpen; });
   var myK = rankCode(u.id, d.testId);
   var me = (d.list || []).find(function(x) { return x.k === myK; });
   var card = me
-    ? '<div class="rk-me r' + Math.min(me.r, 4) + '"><div class="rk-medal">' + (medalOf(me.r) || '🎖️') + '</div><div><div class="rk-big">Rank #' + me.r + ' <small>of ' + d.n + '</small></div><div class="rk-sub">' + (d.kind === 'hw' ? esc((hwGrade(me.p) || {}).label || me.gr || '') :me.s + ' / ' + me.m + ' marks • ' + Math.round(me.p) + '%') + ' • class average ' + pctTxt(d.avg) + '</div></div></div>'
-    : '<div class="card"><p style="margin:0; color:var(--text-muted);">' + (d.kind === 'hw' ? 'Your copy of this assessment is not in the list (not submitted / not checked yet).' : 'You did not take this exam.') + '</p></div>';
-  var rows = (d.list || []).map(function(x) {
-    return '<div class="rk-row' + (x.k === myK ? ' me' : '') + '"><span class="rk-r">' + (medalOf(x.r) || '#' + x.r) + '</span><span class="rk-nm">' + esc(x.nm) + (x.k === myK ? ' <b>(you)</b>' : '') + '</span><span class="rk-s">' + (d.kind === 'hw' ? esc(String((hwGrade(x.p) || {}).label || x.gr || '').replace(/^\S+\s/, '')) : x.s + ' / ' + x.m) + '</span><span class="rk-p">' + (d.kind === 'hw' ? '' : Math.round(x.p) + '%') + '</span></div>';
-  }).join('');
+    ? '<div class="rk-me r' + Math.min(me.r, 4) + '"><div class="rk-medal">' + (medalOf(me.r) || '🎖️') + '</div><div><div class="rk-big">Rank #' + me.r + '</div><div class="rk-sub">' + me.s + ' / ' + me.m + ' marks • ' + Math.round(me.p) + '%</div></div></div>'
+    : '<div class="card"><p style="margin:0; color:var(--text-muted);">' + 'You did not take this exam.' + '</p></div>';
   return head + chips +
     '<div class="rank-secure" oncontextmenu="return false" ondragstart="return false">' +
-      '<div style="font-size:0.78rem; color:var(--text-muted); margin:0 2px 8px;">' + esc(d.title) + ' • ' + esc(d.grp) + (d.examAt ? ' • ' + esc(fmtDateTime(d.examAt)) : '') + '</div>' +
+      '<div style="font-size:0.78rem; color:var(--text-muted); margin:0 2px 8px;">' + esc(d.title) + (d.examAt ? ' • ' + esc(fmtDateTime(d.examAt)) : '') + '</div>' +
       card +
-      '<div class="card"><h4 style="margin:0 0 6px 0;">📊 How your class scored</h4>' + histOgiveSvg((d.list || []).map(function(x) { return x.p; }), { mine: me ? me.p : null, label: 'Scores of your class' }) + '</div>' +
-      '<div class="card"><h4 style="margin:0 0 8px 0;">🏆 Rank list — ' + esc(d.grp) + '</h4><div class="rk-list">' + rows + '</div>' +
-      '<p style="font-size:0.7rem; color:var(--text-muted); margin:8px 0 0 0;">Only for you to see in the app — no download, no print.</p></div>' +
-    '</div>';
-}
+      '<p style="font-size:0.7rem; color:var(--text-muted); margin:8px 0 0 0;">Only for you to see in the app — no download, no print.</p>' +
+    '</div>';}
 var rankOpen = '';
 
 // ---------------- 💬 CHAT (student ↔ teacher) ----------------
@@ -21619,7 +21610,14 @@ function examPageOf(q, off) {
 }
 function examPos(q, off) { return { page: examPageOf(q, off), box: examBox(q.box || q.box_2d), area: examBox(q.area) }; }
 // ✍️ a PDF paper with no marks typed: the exam has ONE placeholder question; the real questions and marks come from the checking reply (max) and are then kept
-function examIsAuto(sub) { var e = sub && sub.evaluations; return !!(e && e.length === 1 && String(e[0].qid || '').indexOf('pq_') === 0 && !(Number(e[0].marks) > 0)); }
+function examIsAuto(sub) {
+  var e = sub && sub.evaluations;
+  if (!(e && e.length === 1 && String(e[0].qid || '').indexOf('pq_') === 0)) return false;
+  if (!(Number(e[0].marks) > 0)) return true;
+  // a PDF paper whose structure is still one single placeholder (even with a stray mark) is also read from the PDF
+  var t = DB.get(K.T).find(function(x) { return x.id === sub.testId; });
+  return !!(t && t.hasPaperPdf && !t.paperMarksFixed);
+}
 function examStructList(qs) {
   var seen = {}, list = [];
   (qs || []).forEach(function(q) { var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, '')), mx = Number(q.max || q.maxMarks || q.fullMarks || 0); if (no > 0 && mx > 0 && !seen[no]) { seen[no] = 1; list.push({ no: no, max: mx }); } });
@@ -21632,7 +21630,7 @@ function examRebuildAuto(sub, list) {
   sub.maxScore = list.reduce(function(a, l) { return a + l.max; }, 0);
   // the first checked sheet fixes the structure of the exam: the next students get these questions and marks at once
   var tests = DB.get(K.T), t = tests.find(function(x) { return x.id === sub.testId; });
-  if (t && t.paperMarksAuto && !t.paperMarksFixed) {
+  if (t && (t.paperMarksAuto || t.hasPaperPdf) && !t.paperMarksFixed) {
     t.questions = list.map(function(l) { return { id: 'pq_' + t.id + '_' + l.no, text: 'Question ' + l.no + ' — see the question paper PDF', qType: 'Subjective', marks: l.max, difficulty: 'Medium', partition: t.targetBatch || '', answerText: '', explanation: '' }; });
     t.questionsPerStudent = list.length; t.paperMarksFixed = true;
     DB.set(K.T, tests);
@@ -21783,7 +21781,7 @@ function examCopyPrompt(testId) {
     'TEST: ' + (test.title || '') + '\nCLASS: ' + (test.targetBatch || '') + '\n' +
     'Each student may have DIFFERENT questions — use the list for that student. The student wrote the question numbers (Q1, Q2 …) in the notebook. The first page of every file shows the student\'s name, ACSM ID and their questions.\n' +
     (test.hasPaperPdf ? 'The QUESTIONS are in the question-paper PDF pages that follow the first page of each file (there are no typed questions or model answers): read them from there (Q1, Q2 … below are the question numbers PRINTED in that paper, with the marks the teacher set for each — give no more than those marks), solve them yourself, and check the handwriting that comes after the question paper. "pdfPage" counts EVERY page of the file, the first page being 1.\n' : '') + '\n' +
-    (batch.some(examIsAuto) ? 'THE QUESTION NUMBERS AND THE MARKS ARE IN THE PAPER (not in the lists below): in \"questions\" give ONE entry for EVERY question printed in the paper, in order — \"qNo\" = its printed number, \"max\" = the marks printed for it. If a question has sub-parts with their own marks, give every part as its own entry (numbers 1, 2, 3 … in order) and say which part in \"note\". Never leave a printed question out — an unanswered question gets \"awarded\": 0. Give exactly the same questions and \"max\" for every student.\n\n' : '') +
+    (batch.some(examIsAuto) ? 'THE QUESTION NUMBERS AND THE MARKS ARE IN THE PAPER (not in the lists below): in \"questions\" give ONE entry for EVERY question printed in the paper, in order — \"qNo\" = its printed number, \"max\" = the marks printed for it. If a question has sub-parts with their own marks, give every part as its own entry (numbers 1, 2, 3 … in order) and say which part in \"note\". Never leave a printed question out — an unanswered question gets \"awarded\": 0. Give exactly the same questions and \"max\" for every student. If the paper says "attempt any N questions" of a section, list the compulsory questions plus only the N questions THIS student attempted (the best-marked N if more were attempted), so that the \"max\" values of all entries add up to the TOTAL MARKS of the paper printed on the first page (check this sum before you answer). A group of objective questions (e.g. 15 MCQs of 1 mark) is ONE entry whose \"max\" is the total of the group and whose \"awarded\" is the number correct.\n\n' : '') +
     (examAllMode[testId] ? 'This is a RE-CHECK: check every sheet again from the beginning, carefully and independently.\n\n' : '') +
     students + '\n\n' +
     'FOR EACH STUDENT:\n' +

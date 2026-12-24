@@ -3988,7 +3988,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261224125205';
+var APP_BUILD = '20261224132610';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -18222,7 +18222,7 @@ function hwCopyPrompt() {
     '"questions":[{"q":"<Q-number of THIS task>","verdict":"correct | slip | wrong | skipped","note":"<short: the answer value, or see E1>","pdfPage":<PDF page of its FINAL ANSWER>,"page":<handwritten page>,"box":[ymin,xmin,ymax,xmax],"chapter":"<chapter name>","lost":"<blank | last | idea — only if marks were lost>"}],' +
     '"errors":[{"tag":"E1","q":"<Q-number of THIS task>","severity":"wrong | slip","title":"<what is wrong, short>","written":"<the student\'s own line, copied exactly>","correct":"<the correct working, short>","feedback":"<why it went wrong and how to avoid it>","pen":"<red-pen note to write beside the circle on the page: max 8 words, every bit of maths in LaTeX inside \\( \\)>","pdfPage":<page of the PDF FILE where this line is>,"page":<handwritten page number>,"box":[ymin,xmin,ymax,xmax]}],' +
     '"missed":["<Q-number>: <the part left out>"],"hints":["<Q-number>: Idea: … Step 1: … Step 2: … (see HOW TO WRITE A HINT)"],' +
-    '"strengths":["<1–3 things done well>"],"advice":["<2–4 general tips>"],"habits":[{"t":"<title>","d":"<text>"}],"plan":["Day 1: <…>"],"practice":[{"q":"<a new sum>","a":"<its answer>"}],"guardianNote":"<3–4 sentences>","timeTip":"<one sentence>","skipped":["<Q-numbers not attempted>"],"wrongPdf":false,"resubmit":true}]\n\n' +
+    '"strengths":["<1–3 things done well>"],"advice":["<2–4 general tips>"],"habits":[{"t":"<title>","d":"<text>"}],"guardianNote":"<3–4 sentences>","timeTip":"<one sentence>","skipped":["<Q-numbers not attempted>"],"wrongPdf":false,"resubmit":true}]\n\n' +
     'Check EVERY question of the task one by one, line by line. Re-work every answer yourself and compare it with the script.\n' +
     fbDetailPromptRules() +
     '- "pdfPage": the page number of the PDF FILE (as a PDF viewer counts, cover = page 1). "page": the handwritten page (pdfPage minus the cover and question-paper pages). Give both.\n' +
@@ -18390,7 +18390,7 @@ function fbDetailHtml(f) {
 }
 // the fields of the detailed report, copied from one feedback object to another
 function fbCopyDetail(from, to) {
-  ['overall', 'qtable', 'errors', 'strengths', 'advice', 'habits', 'plan', 'practice', 'guardianNote', 'timeTip'].forEach(function(k) { if (from && from[k] !== undefined) to[k] = from[k]; });
+  ['overall', 'qtable', 'errors', 'strengths', 'advice', 'habits', 'guardianNote', 'timeTip', 'ink'].forEach(function(k) { if (from && from[k] !== undefined) to[k] = from[k]; });
   return to;
 }
 // the part of the prompt that asks for the detailed report (shared by assessment and exam prompts)
@@ -18401,7 +18401,7 @@ function fbDetailPromptRules() {
     '- "errors": one object per error, tags E1, E2, E3 … in the order of the questions. "severity": "wrong" (answer wrong) or "slip" (answer right, statement wrong). "written": quote EXACTLY what the student wrote. "correct": the correct working, short. "feedback": why it went wrong and how to avoid it, speaking to the student.\n' +
     '  "page": the page of the student\'s HANDWRITTEN pages where this error is (page 1 = the FIRST handwritten page, do NOT count the cover page or the question paper). "box": [ymin, xmin, ymax, xmax] on a 0–1000 scale of that page, around the lines with the error (ymin/ymax from the top, xmin/xmax from the left). Leave "box" out if you are not sure.\n' +
     '- "strengths": 1–3 things done well. "advice": 2–4 general tips (what to read twice, how to copy data, presentation …).\n' +
-    '- REPORT PAGES (for the printed report of the copy): in "questions" also give "chapter" (a short chapter name, e.g. "Quadratic Equations") and, when marks were lost, "lost": "blank" (left blank / not attempted / unfinished), "last" (method right, but the last step or final answer slipped or stopped early) or "idea" (a rule / concept / instruction to revise). Then "habits": 3–5 objects {"t":"short title","d":"1–2 sentences about THIS paper"}; "plan": exactly 7 short strings, one per day ("Day 1: …"), built on the weak topics; "practice": 4–6 NEW sums on exactly the skills that lost marks, each {"q":"the sum","a":"the final answer"} — solve every one yourself twice, every answer must be right; "guardianNote": 3–4 kind, honest sentences to the guardian (what went well, where marks were lost, how to help at home; no names); "timeTip": one sentence about time or presentation.\n';
+    '- REPORT PAGES (for the printed report of the copy): in "questions" also give "chapter" (a short chapter name, e.g. "Quadratic Equations") and, when marks were lost, "lost": "blank" (left blank / not attempted / unfinished), "last" (method right, but the last step or final answer slipped or stopped early) or "idea" (a rule / concept / instruction to revise). Then "habits": 3–5 objects {"t":"short title","d":"1–2 sentences about THIS paper"}; (NO seven-day plan and NO practice sums are wanted); "guardianNote": 3–4 kind, honest sentences to the guardian (what went well, where marks were lost, how to help at home; no names); "timeTip": one sentence about time or presentation.\n';
 }
 
 // ---- 🖼 answer-sheet pages with the error boxes drawn on them (for the printable report) ----
@@ -18563,7 +18563,29 @@ function pdfSafeText(s) {
   t = t.split('').map(function(ch) { return rep[ch] !== undefined ? rep[ch] : ch; }).join('');
   return t.replace(/[^\x20-\x7E\xA0-\xFF]/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
 }
-async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix) {
+var INK_FONT = "Kalam, 'Segoe Print', 'Bradley Hand', 'Noto Sans Bengali', cursive";
+// the teacher's red-pen writing as a picture (Kalam handwriting, a faint white halo so it reads over the ruled lines)
+function inkTextCanvas(text, maxW, fsPt) {
+  var S = 3, fs = fsPt * S, W = Math.round(maxW * S), c = document.createElement('canvas'), g = c.getContext('2d');
+  var font = 'bold ' + fs + 'px ' + INK_FONT; g.font = font;
+  var words = texToReadable(text).split(/\s+/).filter(Boolean), lines = [], cur = '';
+  words.forEach(function(w) { var t2 = cur ? cur + ' ' + w : w; if (g.measureText(t2).width > W - fs * 0.4 && cur) { lines.push(cur); cur = w; } else cur = t2; });
+  if (cur) lines.push(cur);
+  lines = lines.slice(0, 4);
+  if (!lines.length) return null;
+  var mw = 0; lines.forEach(function(l) { mw = Math.max(mw, g.measureText(l).width); });
+  var lh = fs * 1.3, pad = fs * 0.25;
+  c.width = Math.ceil(mw + pad * 2); c.height = Math.ceil(lines.length * lh + pad * 2);
+  g = c.getContext('2d'); g.font = font; g.textBaseline = 'top'; g.lineJoin = 'round';
+  lines.forEach(function(l, i) {
+    g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = fs * 0.28; g.strokeText(l, pad, pad + i * lh);
+    g.fillStyle = '#c8102e'; g.fillText(l, pad, pad + i * lh);
+  });
+  c._w = c.width / S; c._h = c.height / S;
+  return c;
+}
+async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix, ink) {
+  try { if (document.fonts && document.fonts.load) await withTimeout(Promise.all([document.fonts.load('700 28px Kalam', 'Ab1'), document.fonts.load('400 28px Kalam', 'Ab1')]), 5000); } catch (eF) {}
   var L = await loadPdfLib(), doc;
   if (Array.isArray(fileData)) {                        // a copy sent as photos: one PDF page per photo
     doc = await L.PDFDocument.create();
@@ -18695,6 +18717,60 @@ async function hwBuildCheckedPdf(fileData, errors, qtable, qmarks, rotFix) {
     var o = map(cx - tw / 2, by + fs * 0.34);
     p.drawText(txt, { x: o[0], y: o[1], size: fs, font: font, color: red, rotate: L.degrees(r) });
   });
+  // ✍️ the red pen of the teacher: cross (wholly wrong), one strike line (rough / not needed), ring (the wrong part), tick, step marks, handwritten words
+  for (var ki = 0; ki < (ink || []).length; ki++) {
+    var K1 = ink[ki];
+    if (!K1.page || !Array.isArray(K1.box) || K1.box.length < 4 || K1.page > pages.length) continue;
+    // a ring on a place that already has an E-ring (with its own note) is not drawn twice
+    if (K1.t === 'ring' && (errors || []).some(function(e) { return e.page === K1.page && Array.isArray(e.box) && e.box.length > 3 && e.box[0] < K1.box[2] && e.box[2] > K1.box[0] && e.box[1] < K1.box[3] && e.box[3] > K1.box[1]; })) continue;    var kp = pages[K1.page - 1], kmb = kp.getMediaBox(), kw = kmb.width, kh = kmb.height;
+    var kr = ((kp.getRotation().angle % 360) + 360) % 360;
+    var KVW = kr % 180 ? kh : kw, KVH = kr % 180 ? kw : kh;
+    var kmap = function(dx, dy) {
+      if (kr === 90) return [kmb.x + dy, kmb.y + dx];
+      if (kr === 180) return [kmb.x + kw - dx, kmb.y + dy];
+      if (kr === 270) return [kmb.x + kw - dy, kmb.y + kh - dx];
+      return [kmb.x + dx, kmb.y + kh - dy];
+    };
+    var kline = function(ax, ay, bx2, by2, th) { var a = kmap(ax, ay), b = kmap(bx2, by2); kp.drawLine({ start: { x: a[0], y: a[1] }, end: { x: b[0], y: b[1] }, thickness: th, color: L.rgb(0.78, 0.06, 0.18), opacity: 0.92 }); };
+    var kx1 = K1.box[1] / 1000 * KVW, ky1 = K1.box[0] / 1000 * KVH, kx2 = K1.box[3] / 1000 * KVW, ky2 = K1.box[2] / 1000 * KVH;
+    var kl = Math.max(1.8, KVW / 190), kcx = (kx1 + kx2) / 2, kcy = (ky1 + ky2) / 2;
+    var Sx = Math.max(14, KVW * 0.04);
+    if (K1.t === 'cross') { kline(kx1, ky1, kx2, ky2, kl * 1.2); kline(kx2, ky1, kx1, ky2, kl * 1.2); }
+    else if (K1.t === 'strike') { kline(kx1, ky2, kx2, ky1, kl); }
+    else if (K1.t === 'ring') {
+      var krx = (kx2 - kx1) / 2 + KVW * 0.015, kry = (ky2 - ky1) / 2 + KVH * 0.012, kc = kmap(kcx, kcy);
+      kp.drawEllipse({ x: kc[0], y: kc[1], xScale: kr % 180 ? kry : krx, yScale: kr % 180 ? krx : kry, borderColor: L.rgb(0.78, 0.06, 0.18), borderWidth: kl, opacity: 0, borderOpacity: 0.92 });
+    }
+    // a tick (correct), also in front of step marks
+    var tickAt = function(tx0, ty0) { kline(tx0, ty0 + Sx * 0.55, tx0 + Sx * 0.35, ty0 + Sx * 0.9, kl * 1.1); kline(tx0 + Sx * 0.35, ty0 + Sx * 0.9, tx0 + Sx, ty0 + Sx * 0.05, kl * 1.1); };
+    var gapK = KVW * 0.012;
+    if (K1.t === 'tick' || K1.t === 'step') {
+      var tx1 = kx2 + gapK + Sx <= KVW ? kx2 + gapK : Math.max(0, kx1 - gapK - Sx), ty1 = Math.max(0, Math.min(kcy - Sx / 2, KVH - Sx));
+      tickAt(tx1, ty1);
+      if (K1.t === 'step' && K1.text && kr === 0) {
+        try {
+          var sc = inkTextCanvas(String(K1.text).slice(0, 12), KVW * 0.12, Math.max(11, KVW / 38));
+          if (sc) { var sp = await doc.embedPng(Uint8Array.from(atob(sc.toDataURL('image/png').split(',')[1]), function(c) { return c.charCodeAt(0); }));
+            var sx0 = tx1 + Sx + gapK * 0.5 + sc._w <= KVW ? tx1 + Sx + gapK * 0.5 : Math.max(0, tx1 - sc._w - gapK * 0.5);
+            kp.drawImage(sp, { x: kmb.x + sx0, y: kmb.y + KVH - Math.max(0, Math.min(kcy - sc._h / 2, KVH - sc._h)) - sc._h, width: sc._w, height: sc._h }); }
+        } catch (eS) {}
+      }
+    }
+    // handwritten words: beside a ring or a place ('write'), right of it, else below, else left
+    if ((K1.t === 'write' || K1.t === 'ring') && K1.text && kr === 0) {
+      try {
+        var wc = inkTextCanvas(K1.text, KVW * 0.34, Math.max(11, KVW / 36));
+        if (wc) {
+          var wp = await doc.embedPng(Uint8Array.from(atob(wc.toDataURL('image/png').split(',')[1]), function(c) { return c.charCodeAt(0); }));
+          var ex = K1.t === 'ring' ? KVW * 0.015 : 0, ey = K1.t === 'ring' ? KVH * 0.012 : 0;
+          var cand = [[kx2 + ex + gapK, kcy - wc._h / 2], [kcx - wc._w / 2, ky2 + ey + gapK], [kx1 - ex - gapK - wc._w, kcy - wc._h / 2], [kcx - wc._w / 2, ky1 - ey - gapK - wc._h]];
+          var okc = function(s) { return s[0] >= 0 && s[0] + wc._w <= KVW && s[1] >= 0 && s[1] + wc._h <= KVH && !badges.some(function(b) { return b.p === kp && s[0] < b.x2 && s[0] + wc._w > b.x1 && s[1] < b.y2 && s[1] + wc._h > b.y1; }); };
+          var sp2 = cand.filter(okc)[0] || [Math.max(2, Math.min(cand[0][0], KVW - wc._w - 2)), Math.max(2, Math.min(cand[0][1], KVH - wc._h - 2))];
+          kp.drawImage(wp, { x: kmb.x + sp2[0], y: kmb.y + KVH - sp2[1] - wc._h, width: wc._w, height: wc._h });
+        }
+      } catch (eW) {}
+    }
+  }
   // the written notes (pictures) beside each ring — placed so they do not cover the ring itself
   for (var ni = 0; ni < notes.length; ni++) {
     var N = notes[ni];
@@ -18736,14 +18812,14 @@ async function fbPenNoteKatex(e, slip, width) {
   try { h2c = await withTimeout(loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js', 'html2canvas'), 20000); } catch (x) { return null; }
   if (typeof h2c !== 'function') h2c = window.html2canvas;
   if (typeof h2c !== 'function') return null;
-  var S = 3, fsPt = Math.max(8.5, Math.min(12.5, width / 19)), col = slip ? '#c2410c' : '#dc2626';
-  var FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", Arial, sans-serif';
+  var S = 3, fsPt = Math.max(9.5, Math.min(14, width / 17)), col = '#c8102e';
+  var FONT = INK_FONT;
   var host = document.createElement('div');
   host.style.cssText = 'position:fixed; left:-14000px; top:0; pointer-events:none;';
   var d = document.createElement('div');
-  d.style.cssText = 'display:inline-block; max-width:' + Math.round(width) + 'px; box-sizing:border-box; font-family:' + FONT + '; font-size:' + fsPt + 'px; line-height:1.85; padding:' + (fsPt * 0.45).toFixed(1) + 'px; background:rgba(255,255,255,0.92); border:0.9px solid ' + col + '; overflow-wrap:break-word;';
+  d.style.cssText = 'display:inline-block; max-width:' + Math.round(width) + 'px; box-sizing:border-box; font-family:' + FONT + '; font-size:' + fsPt + 'px; line-height:1.6; padding:' + (fsPt * 0.3).toFixed(1) + 'px; background:rgba(255,255,255,0.72); overflow-wrap:break-word;';
   d.innerHTML = '<div style="font-weight:700; color:' + col + ';">' + esc(String(e.tag || '!')) + (topRaw ? ' · ' + mxa(topRaw) : '') + '</div>' +
-    (okRaw ? '<div style="font-weight:600; color:#047857;">✔ ' + mxa(okRaw) + '</div>' : '');
+    (okRaw ? '<div style="font-weight:700; color:' + col + ';">\u2192 ' + mxa(okRaw) + '</div>' : '');
   host.appendChild(d); document.body.appendChild(host);
   try {
     renderMath(d);
@@ -18764,8 +18840,8 @@ function fbPenNoteCanvas(e, slip, width) {
   if (top.length > 150) top = top.slice(0, 147) + '…';
   if (ok.length > 110) ok = ok.slice(0, 107) + '…';
   if (!top && !ok) return null;
-  var S = 3, fsPt = Math.max(7.5, Math.min(11, width / 22)), fs = fsPt * S, pad = fs * 0.45, W = Math.round(width * S);
-  var FONT = '"Segoe UI", "Noto Sans Bengali", "Nirmala UI", Arial, sans-serif';
+  var S = 3, fsPt = Math.max(9, Math.min(13, width / 19)), fs = fsPt * S, pad = fs * 0.3, W = Math.round(width * S);
+  var FONT = INK_FONT;
   var c = document.createElement('canvas'), g = c.getContext('2d');
   var wrap = function(text, font) {
     g.font = font; var out = [], cur = '';
@@ -18774,21 +18850,20 @@ function fbPenNoteCanvas(e, slip, width) {
     return out.slice(0, 4);
   };
   var tag = String(e.tag || '!');
-  var f1 = 'bold ' + fs + 'px ' + FONT, f2 = '600 ' + Math.round(fs * 0.92) + 'px ' + FONT;
-  var l1 = top ? wrap(tag + ' · ' + top, f1) : [tag], l2 = ok ? wrap('✔ ' + ok, f2) : [];
+  var f1 = 'bold ' + fs + 'px ' + FONT, f2 = 'bold ' + Math.round(fs * 0.95) + 'px ' + FONT;
+  var l1 = top ? wrap(tag + ' · ' + top, f1) : [tag], l2 = ok ? wrap('\u2192 ' + ok, f2) : [];
   var lh = fs * 1.28, H = Math.round(pad * 2 + l1.length * lh + l2.length * lh * 0.95);
   // the card is only as wide as its longest line
   g.font = f1; var mw = 0; l1.forEach(function(l) { mw = Math.max(mw, g.measureText(l).width); });
   g.font = f2; l2.forEach(function(l) { mw = Math.max(mw, g.measureText(l).width); });
   W = Math.min(W, Math.ceil(mw + 2 * pad + 2));
   c.width = W; c.height = H;
-  var col = slip ? '#c2410c' : '#dc2626';
-  g.fillStyle = 'rgba(255,255,255,0.90)'; g.fillRect(0, 0, W, H);
-  g.strokeStyle = col; g.lineWidth = S * 0.9; g.strokeRect(g.lineWidth / 2, g.lineWidth / 2, W - g.lineWidth, H - g.lineWidth);
+  var col = '#c8102e';
+  g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillRect(0, 0, W, H);
   g.textBaseline = 'top';
   var y = pad;
   g.font = f1; g.fillStyle = col; l1.forEach(function(l) { g.fillText(l, pad, y); y += lh; });
-  g.font = f2; g.fillStyle = '#047857'; l2.forEach(function(l) { g.fillText(l, pad, y); y += lh * 0.95; });
+  g.font = f2; g.fillStyle = col; l2.forEach(function(l) { g.fillText(l, pad, y); y += lh * 0.95; });
   c._w = W / S; c._h = H / S;
   return c;
 }
@@ -21789,6 +21864,8 @@ function examCopyPrompt(testId) {
     '2. For every question find the student\'s answer, compare it with the model answer / solution and give marks from 0 to the full marks of that question. Give partial marks for correct steps; 0 if missing, blank or a wrong method.\n' +
     '   ' + EXAM_MARK_RULE + '\n' +
     '   The marks are written ON the page: for every answered question give "pdfPage" (page number in the PDF file, the cover page is page 1), "box": [ymin, xmin, ymax, xmax] (0–1000) around its FINAL ANSWER and "area": [ymin, xmin, ymax, xmax] around the WHOLE answer. Every mistake also gets an "errors" entry with "pdfPage" and "box" around the wrong lines (it is circled).\n' +
+    '   THE RED PEN — the writing of the teacher on the pages of the student. Give "ink": a list of marks, each {"t":"...","pdfPage":N,"box":[ymin,xmin,ymax,xmax] (0-1000),"text":"..."}. Types: "cross" = a wholly wrong answer (box around the WHOLE answer; give one for every question that gets 0); "strike" = rough work or anything not needed (ONE line through it); "ring" = the exact wrong part inside a sum (box around only those lines) with "text" = a few plain words on what is wrong and the right step, e.g. "sign: 3 - 7 = -4"; "tick" = a correct answer / correct graph; "step" = a correct step of a partly right sum, "text" = its marks: "1", "1/2" or "1 1/2" (the step marks of a question must add up to the marks awarded to it); "write" = a short note beside a place (a missing label on a graph, a missing unit). Whole or half marks only — never 0.3 or 0.75. A sum that is 50% right gets 50% of its marks, 70% right gets 70%, 80% right gets 80% (to the nearest half mark). In "text" use plain words and plain maths (3x+2, x^2, sqrt 3) — no LaTeX — at most 12 words.\n' +
+    '   GRAPHS: check every graph very carefully — the scale and the axes, each point plotted at its right place, the points joined correctly, the names / labels of the points and lines, the shape asked for. Put a "tick" on a correct graph. For a wrong point or line give a "ring". For something the student left out (a point with no name or no co-ordinates, a number missing on an axis, no scale written, no name of the figure) give a "write" whose box is the empty place where it should be written and whose "text" is the missing item, e.g. "P\'(4, 5)", "1 cm = 1 unit", "trapezium".\n' +
     '3. If a question is not fully correct, write "mistake": EXACTLY where (which line / step) and what is wrong, quoting what the student wrote, plus what part was left out; and "hint": a worked solution about 90% complete (see HOW TO WRITE A HINT below) — NOT the final answer. Give every question a "verdict" ("correct" | "slip" | "wrong" | "skipped") and a short "note".\n' +
     '4. Write a short "remark" (2 sentences, encouraging, speaking to the student).\n' +
     '5. "resubmit": true if the student should correct the mistakes and upload again (any question below half marks, or missing work); otherwise false.\n' +
@@ -21797,8 +21874,8 @@ function examCopyPrompt(testId) {
     HINT80_RULE + '\n' +
     'Reply with ONLY a JSON array (no other text, no markdown), one object per student:\n' +
     '[{"studentId":"9876543210","questions":[{"qNo":1,"awarded":3,"pdfPage":2,"box":[400,100,450,600],"area":[120,60,460,940],"verdict":"slip","note":"answer right, sign slip in step 2 — see E1","chapter":"Quadratic Equations","lost":"last","mistake":"sign error in step 2","hint":"Step 1: check the derivative of \\\\(\\\\cos x\\\\). Step 2: …"}],"remark":"...",' +
-    '"overall":"2–3 sentences on the whole sheet","errors":[{"tag":"E1","q":"Q1","severity":"slip","title":"sign slip in step 2","written":"what the student wrote","correct":"the correct working","feedback":"why and how to avoid it","page":2,"box":[120,60,380,940]}],' +
-    '"strengths":["..."],"advice":["..."],"habits":[{"t":"Finish the last line","d":"..."}],"plan":["Day 1: ..."],"practice":[{"q":"...","a":"..."}],"guardianNote":"...","timeTip":"...","mistakes":["Q2: ..."],"hints":["Q2: ..."],"resubmit":true}]\n' +
+    '"overall":"2–3 sentences on the whole sheet","ink":[{"t":"cross","pdfPage":9,"box":[200,60,420,940],"text":""},{"t":"ring","pdfPage":9,"box":[500,100,560,700],"text":"sign: 3 - 7 = -4"},{"t":"step","pdfPage":10,"box":[300,100,360,600],"text":"1"},{"t":"write","pdfPage":11,"box":[420,80,470,300],"text":"P\'(4, 5)"},{"t":"tick","pdfPage":11,"box":[100,100,900,900],"text":""}],"errors":[{"tag":"E1","q":"Q1","severity":"slip","title":"sign slip in step 2","written":"what the student wrote","correct":"the correct working","feedback":"why and how to avoid it","page":2,"box":[120,60,380,940]}],' +
+    '"strengths":["..."],"advice":["..."],"habits":[{"t":"Finish the last line","d":"..."}],"guardianNote":"...","timeTip":"...","mistakes":["Q2: ..."],"hints":["Q2: ..."],"resubmit":true}]\n' +
     'Write maths in LaTeX like \\\\(x^2\\\\) (double every backslash inside JSON). Return valid JSON only.';
   copyTextSafe(prompt, '📋 Prompt copied for ' + batch.length + ' student(s) — paste it in Claude / Gemini with the PDFs from the ZIP.');
 }
@@ -21836,11 +21913,20 @@ function examCheckJson(testId) {
       return { qNo: no, max: maxBy[no], awarded: examHalfMarks(q.awarded || q.marks, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
     }).filter(function(q) { return maxBy[q.qNo] !== undefined; });
     var total = qs.reduce(function(a, q) { return a + q.awarded; }, 0);
+    // ✍️ the red-pen marks: cross / strike / ring / tick / step / write — each on a page, in a box (0–1000)
+    var inkList = (Array.isArray(it.ink) ? it.ink : []).map(function(k) {
+      if (!k) return null;
+      var ty = String(k.t || k.type || '').toLowerCase().trim();
+      if (['cross', 'strike', 'ring', 'tick', 'step', 'write'].indexOf(ty) === -1) return null;
+      var pp = Number(k.pdfPage || k.pdf_page || 0), pg = pp > off ? Math.round(pp - off) : Math.round(Number(k.page) || 0), bx = examBox(k.box || k.box_2d);
+      if (!pg || !bx) return null;
+      return { t: ty, page: pg, box: bx, text: String(k.text || '').trim().slice(0, 160) };
+    }).filter(Boolean).slice(0, 120);
     // the detailed report (overall, question table, E1 E2 … boxes, general feedback)
     var det = fbNormDetail(it);
     det.errors.forEach(function(e) { if (e.pdfPage > off) e.page = e.pdfPage - off; });
     if (!det.qtable.length) det.qtable = qs.map(function(q) { return { q: 'Q' + q.qNo, verdict: fbVerdictOf(q.verdict, q.awarded, maxBy[q.qNo]), note: q.note || (q.awarded + ' / ' + maxBy[q.qNo]) }; });
-    examPreview.push({ subId: s.id, name: s.studentName, max: autoSub ? Object.keys(maxBy).reduce(function(a, k) { return a + maxBy[k]; }, 0) : s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit }) });
+    examPreview.push({ subId: s.id, name: s.studentName, max: autoSub ? Object.keys(maxBy).reduce(function(a, k) { return a + maxBy[k]; }, 0) : s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit, ink: inkList }) });
   });
   if (!examPreview.length) { box.innerHTML = '<p style="color:#fca5a5;">No student of this exam was found in the reply' + (unknown.length ? ' (numbers: ' + esc(unknown.join(', ')) + ')' : '') + '.</p>'; return; }
   box.innerHTML = (arr._cut ? '<p style="color:#fcd34d; font-size:0.82rem;">⚠️ The reply was cut off at the end — only the complete students are shown. Ask the AI to “continue” for the rest.</p>' : '') +
@@ -21909,7 +21995,7 @@ async function examFeedbackPdf(subId) {
 // ---- 📄 the checked copy of a written exam: front page (name, ID, total, grade, feedback) + the marked pages ----
 function examMarkText(n) { n = Number(n) || 0; var w = Math.floor(n); return n - w >= 0.5 ? (w ? w : '') + '½' : String(w); }
 // the institution's mark on the front page and the thank-you page: ONLY the logo that is in the app (no ring, no words)
-var EXAM_CHK_V = 3;        // 2 = the plain logo + straightened pages (older stored copies are made again by themselves)
+var EXAM_CHK_V = 4;        // 2 = the plain logo + straightened pages (older stored copies are made again by themselves)
 async function examSealCanvas(size) {
   var c = document.createElement('canvas'); c.width = c.height = size;
   var g = c.getContext('2d');
@@ -22257,20 +22343,7 @@ async function copyReportCanvases(o) {
       items.push({ html: '<div style="display:flex; gap:14px; padding:9px 0; border-bottom:1px solid #e5e7eb;"><div style="font:700 30px Georgia, serif; color:#5b3fa8; width:26px;">' + (i + 1) + '</div><div><div style="font-weight:800; font-size:15px;">' + copyT(h.t) + '</div><div style="font-size:13.5px;">' + copyT(h.d) + '</div></div></div>' });
     });
   }
-  if ((o.plan || []).length) {
-    items.push({ html: '<div style="font:700 21px Georgia, serif; margin:16px 0 6px 0;">Your seven-day plan</div>' });
-    o.plan.forEach(function(p, i) {
-      var txt = String(p).replace(/^\s*day\s*\d+\s*[:\-–—.]?\s*/i, '');
-      items.push({ html: '<div style="display:flex; gap:14px; padding:6px 0; border-bottom:1px solid #e5e7eb; font-size:13.5px;"><div style="width:56px; font-weight:800;">Day ' + (i + 1) + '</div><div style="flex:1;">' + copyT(txt) + '</div></div>' });
-    });
-  }
-  // ---- practice set ----
-  var pr = o.practice || [];
-  if (pr.length) {
-    items.push({ html: H2('Practice set', 'New sums on exactly the skills that cost marks. No solutions open — try first.') });
-    pr.forEach(function(p, i) { items.push({ html: '<div style="display:flex; gap:10px; padding:5px 0; font-size:14px;"><div style="width:24px; font-weight:700;">' + (i + 1) + '.</div><div style="flex:1;">' + copyT(p.q) + '</div></div>' }); });
-    items.push({ html: '<div style="border-top:1.5px solid #111827; border-bottom:1.5px solid #111827; padding:9px 0; margin:12px 0; font-size:13.5px;"><b>Answers.</b> Look only after you finish. ' + pr.map(function(p, i) { return '<b>' + (i + 1) + '.</b> ' + copyT(p.a); }).join(' &nbsp; ') + '</div>' });
-  }
+  var pr = [];
   if (habits.length || pr.length || lostRows.length) {
     items.push({ html: '<div style="font:700 17px Georgia, serif; margin:14px 0 4px 0;">How this copy was checked</div><ul style="margin:0 0 0 20px; padding:0; font-size:13px; line-height:1.7;">' +
       '<li>Marks are earned step by step within the marks printed for each part.</li><li>An error is penalised once. Later steps that follow correctly from it still earn their method marks.</li>' +
@@ -22324,7 +22397,7 @@ async function examCheckedBytes(s) {
   var u = DB.get(K.U).find(function(x) { return x.id === s.studentId; }) || (currentUser && currentUser.id === s.studentId ? currentUser : {});
   var t = DB.get(K.T).find(function(x) { return x.id === s.testId; }) || {};
   var rot = rep.rot || await examAutoRotations(data);          // the teacher's own turning wins over the automatic one
-  var marked = await hwBuildCheckedPdf(data, rep.errors, [], rep.qmarks, rot);
+  var marked = await hwBuildCheckedPdf(data, rep.errors, [], rep.qmarks, rot, rep.ink);
   var L = await loadPdfLib(), out = await L.PDFDocument.create();
   var bytesOf = function(d) { return Uint8Array.from(atob(String(d).split(',')[1] || ''), function(ch) { return ch.charCodeAt(0); }); };
   var addCanvas = async function(cvs) {

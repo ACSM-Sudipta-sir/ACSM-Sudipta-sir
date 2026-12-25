@@ -2450,16 +2450,39 @@ async function pushRegister(force) {
   finally { pushRegBusy = false; }
 }
 // 👩‍🏫 the teacher's portal sends (at = a later time: the script sends it then by itself)
-async function pushSend(ids, title, body, tab, tag, at) {
+async function pushSend(ids, title, body, tab, tag, at, uid) {
   if (cloud.role !== 'admin' || !pushReady() || !driveKey() || !ids || (!ids.length && !at)) return null;
   try {
-    return await driveCall({ url: pushCfg().url }, { action: at ? 'schedule' : 'notify', key: driveKey(), ids: ids, title: title, body: String(body || '').slice(0, 240), tab: tab || '', tag: tag || 'acsm', at: at || 0, id: tag || '' });
+    return await driveCall({ url: pushCfg().url }, { action: at ? 'schedule' : 'notify', key: driveKey(), ids: ids, title: title, body: String(body || '').slice(0, 240), tab: tab || '', tag: tag || 'acsm', at: at || 0, id: uid || tag || '' });
   } catch (e) { return null; }
+}
+// 🔁 REMINDERS: after a notice / a checked sheet / a checked assessment / a new Mock Test the phone is reminded every hour
+// (from 07:00 to 22:00, at most 10 times) — until the student has opened that page (the app marks it "seen"; the phone then skips the reminder)
+function remAlnum(s) { return String(s == null ? '' : s).replace(/[^A-Za-z0-9]/g, '').slice(0, 24); }
+async function pushRepeat(ids, title, body, tab, group, evId) {
+  if (cloud.role !== 'admin' || !ids || !ids.length) return;
+  var now = Date.now(), tag = 'rem_' + remAlnum(group) + '_' + now + '_' + remAlnum(evId), n = 0;
+  for (var k = 1; k <= 36 && n < 12; k++) {
+    var at = now + k * 3600000, h = new Date(at).getHours();
+    if (h < 7 || h >= 22) continue;
+    n++;
+    await pushSend(ids, '🔔 Reminder: ' + title.replace(/^[^A-Za-z0-9]+\s*/, ''), body, tab, tag, at, tag + '_' + k);
+  }
 }
 function pushIds(fn) { return DB.get(K.U).filter(isActiveStu).filter(fn).map(function(u) { return u.id; }); }
 function pushNotice(n) {
   var ids = pushIds(function(u) { return (!n.board || n.board === 'ALL' || boardGroup(u.board) === n.board) && (!n.target || n.target === 'ALL' || n.target === (u.studentClass || u.batch || '')); });
-  pushSend(ids, '📢 ' + (n.title || 'New notice'), plainText(n.body || '').slice(0, 200) || 'Open the app to read it.', 'notices', 'n_' + n.id);
+  var nb = plainText(n.body || '').slice(0, 200) || 'Open the app to read it.';
+  pushSend(ids, '📢 ' + (n.title || 'New notice'), nb, 'notices', 'n_' + n.id);
+  pushRepeat(ids, '📢 ' + (n.title || 'New notice'), nb, 'notices', 'notices', n.id);
+}
+// 📝 a new Mock Test / Solution for a class
+function pushMock(m) {
+  var ids = pushIds(function(u) { return !m.cls || m.cls === 'ALL' || m.cls === (u.studentClass || u.batch || ''); });
+  if (!ids.length) return;
+  var body = (m.title || 'A new file') + ' — open the app and see it.';
+  pushSend(ids, '📝 New Mock Test & Solution', body, 'mock', 'mk_' + m.id);
+  pushRepeat(ids, '📝 New Mock Test & Solution', body, 'mock', 'mock', m.id);
 }
 function pushExam(t, isNew) {
   var ids = pushIds(function(u) { return sdAssignedTests(u, u.studentClass || u.batch || 'Class 12').some(function(x) { return x.id === t.id; }); });
@@ -2668,8 +2691,14 @@ window.onCloudData = function(name, arr, pending) {
   if (name === 'submissions' && cloud.role === 'student' && cloud.ready && hadBefore) {
     try {
       var oldOpen = {};
-      JSON.parse(Store.mem[k] || '[]').forEach(function(x) { oldOpen[x.id] = Number(x.sheetOpenUntil || 0); });
+      var oldChk = {};
+      JSON.parse(Store.mem[k] || '[]').forEach(function(x) { oldOpen[x.id] = Number(x.sheetOpenUntil || 0); oldChk[x.id] = Number((x.sheetReport || {}).checkedAt || 0); });
       arr.forEach(function(s) {
+        // ✅ the teacher saved the check of this student's sheet: tell the student at once (the phone notification comes from the teacher portal)
+        if (s.sheetReport && Number(s.sheetReport.checkedAt || 0) > (oldChk[s.id] || 0) && currentUser && s.studentId === currentUser.id) {
+          showToast('✅ Your answer sheet (' + (s.testTitle || '') + ') is checked — see your marks and your checked copy.', 'success');
+          sysNotify('✅ Your answer sheet is checked', String(s.testTitle || 'Open the app to see your marks.').slice(0, 120), 'chk-' + s.id, 'completed');
+        }
         if (Number(s.sheetOpenUntil || 0) > (oldOpen[s.id] || 0) && Number(s.sheetOpenUntil) > Date.now()) {
           showToast('📎 Your teacher opened the answer-sheet upload again — upload your PDF now.', 'success');
           setTimeout(function() { if (document.getElementById('sheet-block')) renderSheetBlock(s); else if (studentTab === 'tests') renderStudentDashContent(true); }, 900);
@@ -3990,7 +4019,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261224140011';
+var APP_BUILD = '20261225100000';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7166,11 +7195,24 @@ var studentTab = 'home';   // after login the student sees their own home page f
 
 // 🚦 a closed portal: which page may still open. Assessment missed → Assessment AND Fees (to pay / see the receipt)
 function gateAllows(g, tab) { return !g || tab === g.tab || (g.tab === 'hw' && tab === 'fees'); }
+// 🔔 the student has opened that page: the hourly reminders of it stop (the phone looks at this before it shows one)
+function remSeen(group) {
+  try {
+    if (!window.caches || cloud.role !== 'student') return;
+    var g = remAlnum(group);
+    caches.open('acsm-seen').then(function(c) { return c.put('seen/' + g, new Response(String(Date.now()))); }).catch(function() {});
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) navigator.serviceWorker.getRegistration().then(function(r) {
+      if (!r || !r.getNotifications) return;
+      r.getNotifications().then(function(list) { list.forEach(function(n) { if (String(n.tag || '').indexOf('rem_' + g + '_') === 0) n.close(); }); });
+    }).catch(function() {});
+  } catch (e) {}
+}
 function setStudentTab(t) {
   // 🚦 fees due / assessment missed: only that one page opens (logout and the menu still work)
   var g = stuGate();
   if (g && !gateAllows(g, t)) { showToast(g.msg, 'error'); t = g.tab; }
   hwVisitMarked = false;
+  if (t === 'notices' || t === 'mock' || t === 'hw') remSeen(t);
   if (t === 'tests' || t === 'completed') markCheckedSeen('ex');
   studentTab = t;
   keepAwake(t === 'hw');   // reading / uploading assessment: the screen stays on
@@ -16428,6 +16470,7 @@ async function savePyq(kind) {
       } catch (de) { st.textContent = 'The Drive did not answer — saving it in the portal instead…'; }
     }
     if (!inDrive) await FBAPI.pyqSave(meta, data);
+    if (kind === 'mock') { try { pushMock(meta); } catch (ePm) {} }
     showToast(PAPER_KINDS[kind].short + ' uploaded' + (inDrive ? ' to your Google Drive' : (drive ? ' — kept in the portal (your Drive did not answer; check 🔌 Test in ☁️ Storage)' : '')) + '!', inDrive || !drive ? 'success' : 'error');
     loadPyq(true);
   } catch (e) {
@@ -19630,6 +19673,16 @@ async function hwSavePreview() {
     try { await FBAPI.hwFeedbackSave(hwPreview[i]); ok++; made.push({ t: hwDetail.task, phone: hwPreview[i].studentId, f: hwPreview[i], sub: hwDetail.subs[hwPreview[i].studentId] }); } catch (e) {}
   }
   queueMarkedPages(made);      // 📄 the students' reports are prepared in the background (quick download later)
+  // 🔔 each student is told at once, then reminded every hour until the Assessment page is opened
+  try {
+    var hwT = hwDetail.task;
+    made.forEach(function(m) {
+      if (!m.f || m.f.wrongPdf) return;
+      var body = 'Your teacher has checked "' + (hwT.title || 'your assessment') + '". Open the app, read the feedback and correct your mistakes.';
+      pushSend([m.phone], '✅ Your assessment is checked', body, 'hw', ('hwc_' + hwT.id + '_' + m.phone).replace(/[^A-Za-z0-9_]/g, ''));
+      pushRepeat([m.phone], '✅ Your assessment is checked', body, 'hw', 'hw', hwT.id + m.phone);
+    });
+  } catch (ePh) {}
   closeModal();
   showToast('Feedback saved for ' + ok + ' student(s)' + (ok < hwPreview.length ? ' — ' + (hwPreview.length - ok) + ' failed' : '') + '.', ok < hwPreview.length ? 'error' : 'success');
   hwPreview = [];
@@ -20853,6 +20906,7 @@ function renderSubmissionResultScreen(sub) {
   var isAdmin = !!(currentUser && currentUser.role === 'admin');
   var paper = isPaperExam(DB.get(K.T).find(function(x) { return x.id === sub.testId; }));
   var guard = !isAdmin;   // students: the no-screenshot rule
+  if (!isAdmin) remSeen('chk' + remAlnum(sub.id));
   var wmCss = guard ? ansWmCss(currentUser) : '';
   if (ansOpenTimer) { clearTimeout(ansOpenTimer); ansOpenTimer = null; }
 
@@ -20892,7 +20946,7 @@ function renderSubmissionResultScreen(sub) {
         '<div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px;">' +
           '<span class="badge badge-easy" style="font-size:0.9rem;">' + esc(gradeLabel(rep.percent)) + '</span>' +
           '<span class="badge" style="background:#7f1d1d; font-size:0.9rem;">Marks: ' + sub.score + ' / ' + sub.maxScore + '</span>' +
-          (rep.rank ? '<span class="badge" style="background:#1e293b; font-size:0.9rem;">Rank ' + rep.rank + ' of ' + rep.outOf + '</span>' : '') +
+          (rep.rank ? '<span class="badge" style="background:#1e293b; font-size:0.9rem;">Rank #' + rep.rank + '</span>' : '') +
           '<span class="badge" style="background:#1e293b; font-size:0.9rem;">' + rep.percent + '%</span>' +
         '</div>' +
         '<p style="margin:0 0 8px 0; color:#fde68a; font-weight:800;">' + esc(EXAM_GRADE_NOTE[hwGrade(Number(rep.percent) || 0).key]) + '</p>' +
@@ -22000,6 +22054,7 @@ function examSavePreview(testId) {
   DB.set(K.S, subs);
   rankSubmissions(testId);
   examQueueCopies(examPreview.map(function(x) { return x.subId; }));
+  examNotifyChecked(examPreview.map(function(x) { return x.subId; }));
   var n = examPreview.length;
   examPreview = [];
   closeModal();
@@ -22500,6 +22555,21 @@ function examQueueCopies(ids, quiet) {
     if (failed && !quiet) showToast('📄 ' + failed + ' checked cop' + (failed > 1 ? 'ies were' : 'y was') + ' not saved — use “📄 Checked copy” to make it.', 'error');
   });
 }
+// 🔔 after the check is saved and the checked copy is made, every student gets a phone notification (once per check)
+function examNotifyChecked(ids) {
+  if (cloud.role !== 'admin') return;
+  examCopyQueue = examCopyQueue.then(async function() {
+    for (var i = 0; i < ids.length; i++) {
+      try {
+        var s = DB.get(K.S).find(function(x) { return x.id === ids[i]; });
+        if (!s || !s.sheetReport || Number(s.sheetReport.pushedFor || 0) === Number(s.sheetReport.checkedAt || 0)) continue;
+        var stamp = s.sheetReport.checkedAt, first = String(s.studentName || '').split(/\s+/)[0] || 'Student';
+        var r = await pushSend([s.studentId], '✅ Your answer sheet is checked', first + ', your teacher has checked "' + (s.testTitle || 'your exam') + '". Open the app, see your marks and look through your checked copy once. আপনার খাতা চেক হয়ে গেছে — অ্যাপ খুলে চেক-করা কপিটা একবার দেখে নিন।', 'completed', ('chk_' + s.id + '_' + stamp).replace(/[^A-Za-z0-9_]/g, ''));
+        if (r) { var subs = DB.get(K.S), live = subs.find(function(x) { return x.id === s.id; }); if (live && live.sheetReport && live.sheetReport.checkedAt === stamp) { live.sheetReport.pushedFor = stamp; DB.set(K.S, subs); } pushRepeat([s.studentId], '✅ Your answer sheet is checked', first + ', your teacher has checked "' + (s.testTitle || 'your exam') + '". Open the app and see your marks and your checked copy.', 'completed', 'chk' + remAlnum(s.id), stamp); }
+      } catch (e) {}
+    }
+  });
+}
 // 🔁 the checked copies made before this version (old logo / sideways pages) are made again, a few at a time, by the teacher's portal
 var examRefreshBusy = false;
 function examRefreshOldCopies() {
@@ -22618,6 +22688,7 @@ function saveManualMarks(subId) {
   DB.set(K.S, subs);
   rankSubmissions(s.testId);
   examQueueCopies([s.id]);
+  examNotifyChecked([s.id]);
   closeModal();
   renderAdminResultsContent();
   showToast('Marks saved: ' + s.score + ' / ' + s.maxScore, 'success');
@@ -22656,7 +22727,7 @@ async function runSheetCheckAll(testId, recheck) {
       var rep = await checkOneSheet(targets[i], test, file);
       var subs = DB.get(K.S);
       var live = subs.find(function(x) { return x.id === targets[i].id; });
-      if (live) { applySheetReport(live, rep); DB.set(K.S, subs); ok++; examQueueCopies([live.id]); }
+      if (live) { applySheetReport(live, rep); DB.set(K.S, subs); ok++; examQueueCopies([live.id]); examNotifyChecked([live.id]); }
     } catch (e) { fail++; }
   }
   rankSubmissions(testId);

@@ -2,7 +2,8 @@
 // The page is always taken fresh from the internet first, so every update reaches the students at once.
 // Only when there is no internet the last saved copy opens (the data itself still needs the internet).
 // Firebase / Google / other websites are never touched by this file.
-const CACHE = 'acsm-shell-v7';
+const CACHE = 'acsm-shell-v8';
+const SEEN = 'acsm-seen';        // 🔔 which pages the student has already opened (the hourly reminders of those are skipped)
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -12,7 +13,7 @@ self.addEventListener('install', function (e) {
 
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); }));
+    return Promise.all(keys.filter(function (k) { return k !== CACHE && k !== SEEN; }).map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
@@ -69,6 +70,20 @@ self.addEventListener('push', function (e) {
   } else if (/^picnic1/.test(d.tag || '')) {
     opts.actions = [{ action: 'pv_d19', title: '📅 19 Dec' }, { action: 'pv_j03', title: '📅 3 Jan' }];
     opts.requireInteraction = true;
+  }
+  // 🔁 an hourly reminder ("rem_<page>_<time>_<id>"): the student already opened that page after it came → nothing is shown
+  const rm = /^rem_([A-Za-z0-9]+)_(\d+)_/.exec(d.tag || '');
+  if (rm) {
+    e.waitUntil(caches.open(SEEN).then(function (c) { return c.match('seen/' + rm[1]); }).then(function (hit) { return hit ? hit.text() : ''; }).then(function (txt) {
+      if (txt && Number(txt) >= Number(rm[2])) {
+        // (a phone wants every message to show something: it appears silent and is closed at once)
+        return self.registration.showNotification(title, { tag: 'seen-skip', silent: true, body: '' }).then(function () {
+          return self.registration.getNotifications({ tag: 'seen-skip' }).then(function (l) { l.forEach(function (n) { n.close(); }); });
+        });
+      }
+      return self.registration.showNotification(title, opts);
+    }).catch(function () { return self.registration.showNotification(title, opts); }));
+    return;
   }
   e.waitUntil(self.registration.showNotification(title, opts));
 });

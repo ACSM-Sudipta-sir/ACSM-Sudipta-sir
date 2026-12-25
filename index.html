@@ -4019,7 +4019,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261225100000';
+var APP_BUILD = '20261225120000';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -14628,7 +14628,7 @@ function ebMatches(st, q) {
 
 function examPoolFor(st) {
   var cand = DB.get(K.QB).filter(function(q) {
-    if ((q.partition || 'Class 12') !== st.targetClass) return false;
+    if (!ebInSrc(st, q)) return false;
     if (!ebMatches(st, q)) return false;
     if (st.filterDifficulty && st.filterDifficulty !== 'ALL' && (q.difficulty || 'Medium') !== st.filterDifficulty) return false;
     return true;
@@ -14875,6 +14875,7 @@ function openExamBuilderModal(testId, mode) {
   // which students: every board together, or one board (+ one West Bengal semester)
   st.tBoard = existing ? (existing.targetBoard || 'ALL') : (stuBoardFilter !== 'ALL' ? stuBoardFilter : 'ALL');
   st.tSem = existing ? (existing.targetSem || 'ALL') : 'ALL';
+  st.extraSrc = existing && Array.isArray(existing.extraSrc) ? existing.extraSrc.slice() : [];
   st.subs = {};
   ((existing && existing.subs) || []).forEach(function(k) { st.subs[k] = true; });
   st.openCh = {};
@@ -14908,6 +14909,7 @@ function ebSet(field, val, rerender) {
 }
 
 function ebSetClass(v, board) {
+  if (v !== examBuilderState.targetClass) examBuilderState.extraSrc = [];
   // "Class XII (WB)": the board ticks follow the class box (the chapters stay when only the board changed)
   if (board) { examBuilderState.tBoard = board; examBuilderState.tSem = 'ALL'; }
   if (board && v === examBuilderState.targetClass) { renderExamBuilderModalBody(); return; }
@@ -14921,10 +14923,38 @@ function ebSetClass(v, board) {
   renderExamBuilderModalBody();
 }
 
+// 📚 Class 11 / 12: questions of the OTHER folders (ISC, WB Board, CBSE … 11-12) can be used in the same exam
+function ebIs1112(c) { return !isJeeFolder(c) && /(^|\D)1[12](\D|$)/.test(String(c || '')); }
+function ebSrcList(st) { return [st.targetClass].concat(ebIs1112(st.targetClass) ? (st.extraSrc || []) : []); }
+function ebInSrc(st, q) { return ebSrcList(st).indexOf(q.partition || 'Class 12') !== -1; }
+function ebToggleSrc(f) {
+  var st = examBuilderState; st.extraSrc = st.extraSrc || [];
+  var i = st.extraSrc.indexOf(f);
+  if (i === -1) st.extraSrc.push(f); else st.extraSrc.splice(i, 1);
+  // ticked questions of a folder that is no longer used are dropped
+  DB.get(K.QB).forEach(function(q) { if (st.pickIds[q.id] && !ebInSrc(st, q)) delete st.pickIds[q.id]; });
+  st.repick = true;
+  renderExamBuilderModalBody();
+}
+function ebSrcBoxHtml(st) {
+  if (jeeMode || !ebIs1112(st.targetClass)) return '';
+  var others = modeFolders().filter(function(p) { return p !== st.targetClass && ebIs1112(p); });
+  if (!others.length) return '';
+  var qb = DB.get(K.QB);
+  return '<div style="background:#090d16; border:1px solid #334155; border-radius:12px; padding:10px 12px; margin-bottom:10px;">' +
+    '<div style="font-weight:800; color:#93c5fd; margin-bottom:4px;">📚 Take questions from other Class 11-12 folders too</div>' +
+    '<div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:6px;">The syllabus of Class 11-12 is nearly the same in every board, so tick another folder (ISC, WB Board …) to use its chapters and questions in this exam as well. The students stay the same — only the questions come from more places.</div>' +
+    '<div style="display:flex; flex-wrap:wrap; gap:6px;">' +
+    others.map(function(p) {
+      var n = qb.filter(function(q) { return (q.partition || 'Class 12') === p; }).length;
+      return '<label class="col-pill" style="cursor:pointer;"><input type="checkbox"' + ((st.extraSrc || []).indexOf(p) !== -1 ? ' checked' : '') + ' onchange="ebToggleSrc(\'' + escA(p) + '\')"> ' + esc(p) + ' (' + n + ')</label>';
+    }).join('') + '</div></div>';
+}
+
 // sub-topics of one chapter in the chosen class
 function ebSubsOf(ch) {
   var st = examBuilderState, s = {};
-  DB.get(K.QB).forEach(function(q) { if ((q.partition || 'Class 12') === st.targetClass && chapterOf(q) === ch && subtopicOf(q)) s[subtopicOf(q)] = 1; });
+  DB.get(K.QB).forEach(function(q) { if (ebInSrc(st, q) && chapterOf(q) === ch && subtopicOf(q)) s[subtopicOf(q)] = 1; });
   return Object.keys(s).sort();
 }
 // ticked questions that are no longer inside the chosen chapters / sub-topics are dropped
@@ -14953,7 +14983,7 @@ function ebToggleSub(ch, sub) {
   } else {
     st.subs[key] = true;
     // every sub-topic ticked (and no questions without one) = the whole chapter
-    var hasPlain = DB.get(K.QB).some(function(q) { return (q.partition || 'Class 12') === st.targetClass && chapterOf(q) === ch && !subtopicOf(q); });
+    var hasPlain = DB.get(K.QB).some(function(q) { return ebInSrc(st, q) && chapterOf(q) === ch && !subtopicOf(q); });
     if (!hasPlain && all.every(function(s) { return st.subs[ch + SUBSEP + s]; })) {
       all.forEach(function(s) { delete st.subs[ch + SUBSEP + s]; });
       st.chapters.push(ch);
@@ -14994,7 +15024,7 @@ function ebQMcq(id, on) {
 function ebPickSeq(st) {
   var seen = {}, seq = [];
   (st.pickOrder || []).forEach(function(id) { if (st.pickIds[id] && !seen[id]) { seen[id] = 1; seq.push(id); } });
-  DB.get(K.QB).forEach(function(q) { if (st.pickIds[q.id] && (q.partition || 'Class 12') === st.targetClass && !seen[q.id]) { seen[q.id] = 1; seq.push(q.id); } });
+  DB.get(K.QB).forEach(function(q) { if (st.pickIds[q.id] && ebInSrc(st, q) && !seen[q.id]) { seen[q.id] = 1; seq.push(q.id); } });
   return seq;
 }
 function ebMove(id, dir) {
@@ -15021,7 +15051,7 @@ function ebQMarks(id, v) {
 function ebPickAll(on) {
   var st = examBuilderState;
   DB.get(K.QB).forEach(function(q) {
-    if ((q.partition || 'Class 12') !== st.targetClass || !ebHasChoice(st) || !ebMatches(st, q)) return;
+    if (!ebInSrc(st, q) || !ebHasChoice(st) || !ebMatches(st, q)) return;
     if (st.filterDifficulty && st.filterDifficulty !== 'ALL' && (q.difficulty || 'Medium') !== st.filterDifficulty) return;
     if (on) { st.pickIds[q.id] = true; st.pickOrder = st.pickOrder || []; if (st.pickOrder.indexOf(q.id) === -1) st.pickOrder.push(q.id); if (st.examFormatMode === 'Subjective' && !(st.qMarks && st.qMarks[q.id] > 0)) { st.qMarks = st.qMarks || {}; st.qMarks[q.id] = 1; } } else delete st.pickIds[q.id];
   });
@@ -15040,7 +15070,7 @@ function renderExamBuilderModalBody() {
   var classOpts = jeeMode ? parts.map(function(p) { return '<option value="' + escA(p) + '" ' + (st.targetClass === p ? 'selected' : '') + '>' + esc(p) + '</option>'; }).join('') : clsBoardOptsHtml(parts, st.targetClass, st.tBoard);
   var batchOpts = '<option value="ALL">All Batches</option>' + batches.map(function(b) { return '<option value="' + escA(b) + '" ' + (st.targetBatchNo === b ? 'selected' : '') + '>' + esc(b) + '</option>'; }).join('');
 
-  var inClass = DB.get(K.QB).filter(function(q) { return (q.partition || 'Class 12') === st.targetClass; });
+  var inClass = DB.get(K.QB).filter(function(q) { return ebInSrc(st, q); });
 
   // 👥 which students take this exam: all boards together, or one board (+ WB semester)
   var clsStus = DB.get(K.U).filter(isActiveStu).filter(function(u) { return (u.studentClass || u.batch || '') === st.targetClass && (!st.targetBatchNo || st.targetBatchNo === 'ALL' || (u.batchNo || 'Batch 01') === st.targetBatchNo); });
@@ -15106,6 +15136,7 @@ function renderExamBuilderModalBody() {
   chips = chips
     ? '<div id="eb-chap-list" class="eb-chap-list">' + chips + '</div>'
     : '<span style="color:#fca5a5; font-size:0.84rem;">There are no questions for ' + esc(st.targetClass) + ' yet. Add them in “Input Questions” first.</span>';
+  chips = ebSrcBoxHtml(st) + chips;
 
   var info = examPoolFor(st);
   // new questions + (only if needed) the ones used longest ago — so an exam can always be made
@@ -15187,6 +15218,7 @@ function renderExamBuilderModalBody() {
       (wr && st.pickIds[q.id] && !noOpt ? '<label style="flex-shrink:0; font-size:0.68rem; color:#93c5fd;" onclick="event.stopPropagation()"><input type="checkbox" ' + (st.qMcq && st.qMcq[q.id] ? 'checked ' : '') + 'onchange="ebQMcq(\'' + escA(q.id) + '\', this.checked)"> MCQ</label>' : '') +
       '<span style="flex:1; min-width:0;">' +
         '<span style="font-size:0.72rem; color:#fcd34d;">📚 ' + esc(chapterOf(q)) + ' • ' + esc(q.difficulty || 'Medium') + '</span>' +
+        ((q.partition || 'Class 12') !== st.targetClass ? ' <span class="badge" style="background:#1e3a8a; font-size:0.66rem;">' + esc(q.partition || '') + '</span>' : '') +
         (usedTxt[normQText(q.text)] ? ' <span class="badge" style="background:#334155; font-size:0.66rem;">used before</span>' : '') +
         (noOpt ? ' <span class="badge badge-subj" style="font-size:0.66rem;">no options</span>' : '') +
         '<span style="display:block; font-size:0.86rem; color:#fff; margin-top:2px;">' + mx(q.text) + '</span>' +
@@ -15315,7 +15347,7 @@ function saveExamFromBuilder() {
     if (ebPlanTotals(st).q) ebPlanFill();
     if (!Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; })) { showToast('Add questions first: fill the 📐 plan and press “Pick the questions”, or tick questions by hand.', 'error'); return; }
   }
-  var picked = pdfMode ? [] : DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && (q.partition || 'Class 12') === st.targetClass; });
+  var picked = pdfMode ? [] : DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && ebInSrc(st, q); });
   // 🗂 in the order the teacher arranged (Q1, Q2 …)
   var pickPos = {}; ebPickSeq(st).forEach(function(id, i) { pickPos[id] = i; });
   picked.sort(function(a, b) { return pickPos[a.id] - pickPos[b.id]; });
@@ -15410,6 +15442,7 @@ function saveExamFromBuilder() {
     id: newTestId,
     title: st.title.trim(),
     targetBatch: st.targetClass,
+    extraSrc: (st.extraSrc || []).length ? st.extraSrc.slice() : undefined,
     jeeEnrolledOnly: isJeeFolder(st.targetClass) ? true : undefined,
     targetBatchNo: st.targetBatchNo,
     targetBoard: jeeMode ? 'ALL' : (st.tBoard || 'ALL'),

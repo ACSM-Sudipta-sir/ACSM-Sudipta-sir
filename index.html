@@ -4019,7 +4019,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261226110000';
+var APP_BUILD = '20261226150000';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -15645,7 +15645,8 @@ function studentExamCardHtml(t) {
     action = '<button type="button" data-tap="start" data-id="' + escA(t.id) + '" class="tap-btn slate">⏳ Opens ' + fmtDateTime(t.startAtMs) + '</button>' +
       '<div style="font-size:0.74rem; color:var(--text-muted); margin-top:6px; text-align:center;">This button turns into ▶ START EXAM at that time</div>';
   } else if (s.key === 'closed') {
-    action = '<button type="button" class="btn btn-slate btn-block" disabled>Exam closed</button>';
+    action = '<div style="margin-bottom:8px; padding:8px 12px; border-radius:10px; background:rgba(220,38,38,0.16); border:1px solid #dc2626; color:#fecaca; font-size:0.84rem; font-weight:700;">❌ আপনি এই পরীক্ষায় অংশ নেননি (Absent) — শিক্ষক এটি দেখতে পাচ্ছেন।<br><span style="font-weight:600;">You did not attend this exam — your teacher can see this.</span></div>' +
+      '<button type="button" class="btn btn-slate btn-block" disabled>Exam closed</button>';
     // ✍️ a written exam: the answer sheet cannot be uploaded after the time — only when the teacher allows it (then the card on the Home page opens)
     if (isPaperExam(t)) action += '<div style="margin-top:10px; padding:8px 12px; border-radius:10px; background:rgba(127,29,29,0.25); border:1px solid #7f1d1d; color:#fecaca; font-size:0.82rem;">🔒 The exam time and the PDF upload time are over. The answer sheet cannot be uploaded now. If you have a genuine reason, talk to your teacher — only the teacher can open the upload again.</div>';
   } else {
@@ -21645,6 +21646,37 @@ function renderAdminResultsContent(fromLoad) {
       '</div></div>' + (newCount ? '<div class="card" style="margin-bottom:14px; border:2px solid #dc2626; background:rgba(220,38,38,0.1);"><b style="color:#fca5a5;">🆕 ' + newCount + ' student(s) uploaded a NEW PDF</b> <span style="font-size:0.82rem; color:#fecaca;">— marked 🆕 NEW below. Check these sheets again. The mark goes away once you save the new check.</span></div>' : '') + aiPanel +
     '<div class="card"><div class="qb-table-wrap"><table class="qb-table"><thead><tr><th>Student</th><th>Exam</th><th>Score</th><th>Submitted</th>' + (subjective ? '<th>Answer sheet</th>' : '') + '<th>Actions</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + missingSheetsHtml(test, subs, subjective);
 }
+// 🕵️ the students with NO submission: did they attend at all? (an attempt record = the exam was opened and started;
+// otherwise the last login time tells if they even came into the portal while the exam was on)
+var missInfo = {};
+function missInfoEnsure(testId, force) {
+  var m = missInfo[testId] || (missInfo[testId] = {});
+  if (m.loading || (!force && m.at && Date.now() - m.at < 90000)) return m;
+  m.loading = true;
+  Promise.all([
+    FBAPI.attemptsForTest(testId).catch(function() { return null; }),
+    FBAPI.loginsAll().catch(function() { return null; })
+  ]).then(function(r) {
+    m.loading = false; m.at = Date.now(); m.fail = !r[0];
+    m.atts = {}; (r[0] || []).forEach(function(a) { if (a.studentId) m.atts[a.studentId] = a; });
+    m.logins = {}; (r[1] || []).forEach(function(l) { m.logins[l.phone] = l; });
+    if (currentAdminTab === 'results') renderAdminResultsContent();
+  });
+  return m;
+}
+function missVerdict(test, u, m) {
+  if (!m || !m.at) return { k: 'wait', html: '<span style="color:var(--text-muted); font-size:0.78rem;">⏳ checking whether this student attended…</span>' };
+  var att = m.atts && m.atts[u.id], lg = m.logins && m.logins[u.id], now = Date.now();
+  var running = test.endAtMs && now < test.endAtMs;
+  var warn = att && Number(att.warnings) > 0 ? ' • <b>⚠ ' + att.warnings + ' warning(s)</b>' : '';
+  if (att) return { k: 'started', html: '<span style="color:#fcd34d; font-size:0.8rem;">🟠 <b>Started the exam</b> at ' + fmtDateTime(att.startedAt) + (att.deviceLabel ? ' (' + esc(att.deviceLabel) + ')' : '') + (att.status === 'in_progress' ? ' — not submitted' : '') + warn + '</span>' };
+  if (m.fail) return { k: 'unknown', html: '<span style="color:var(--text-muted); font-size:0.78rem;">❔ could not read the attempt records</span>' };
+  var ll = lg && Number(lg.lastLoginAt || 0), st0 = Number(test.startAtMs || 0);
+  if (running) return { k: 'notyet', html: '<span style="color:#fcd34d; font-size:0.8rem;">⏳ Has <b>not started</b> yet — the exam is still running' + (ll ? ' • last login ' + fmtDateTime(ll) : '') + '</span>' };
+  if (ll && ll >= st0) return { k: 'absent', html: '<span style="color:#fca5a5; font-size:0.8rem;">🔴 <b>ABSENT</b> — logged into the portal at ' + fmtDateTime(ll) + ' but did <b>NOT start</b> the exam</span>' };
+  if (ll) return { k: 'absent', html: '<span style="color:#fca5a5; font-size:0.8rem;">🔴 <b>ABSENT</b> — did not even open the portal during the exam (last login ' + fmtDateTime(ll) + ')</span>' };
+  return { k: 'absent', html: '<span style="color:#fca5a5; font-size:0.8rem;">🔴 <b>ABSENT</b> — has never logged in</span>' };
+}
 // students of a written exam who have NO submission at all (could not submit): the teacher can upload their PDF
 function missingSheetsHtml(test, subs, subjective) {
   if (!test || !subjective || test.examFormatMode !== 'Subjective') return '';
@@ -21653,10 +21685,13 @@ function missingSheetsHtml(test, subs, subjective) {
     return !have[u.id] && sdAssignedTests(u, u.studentClass || u.batch || 'Class 12').some(function(x) { return x.id === test.id; });
   }).sort(function(a, b) { return String(a.fullName).localeCompare(String(b.fullName)); });
   if (!list.length) return '';
+  var mi = missInfoEnsure(test.id), vd = {}, nAbs = 0, nSt = 0;
+  list.forEach(function(u) { vd[u.id] = missVerdict(test, u, mi); if (vd[u.id].k === 'absent') nAbs++; else if (vd[u.id].k === 'started') nSt++; });
   return '<div class="card" style="margin-top:12px; border:1px solid #8b5cf6;"><div style="font-weight:900; color:#c4b5fd; margin-bottom:4px;">📎 ' + list.length + ' student(s) with NO submission for this exam</div>' +
+    (mi.at ? '<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:8px; font-size:0.84rem;"><span class="badge badge-hard">🔴 ' + nAbs + ' ABSENT (never started)</span><span class="badge" style="background:#78350f;">🟠 ' + nSt + ' started but did not submit</span><button type="button" class="btn btn-slate btn-xs" onclick="missInfoEnsure(\'' + escA(test.id) + '\', true); renderAdminResultsContent()">🔄 Check again</button></div>' : '') +
     '<div style="font-size:0.78rem; color:var(--text-muted); margin-bottom:8px;">If a student sent you the answer sheet PDF (WhatsApp …), upload it here — it is saved as the student\'s sheet and you can check it.</div>' +
     list.map(function(u) {
-      return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid #1e293b;"><span><b>' + esc(u.fullName || u.id) + '</b> <span style="color:var(--text-muted); font-size:0.78rem;">' + esc(u.studentClass || u.batch || '') + ' • ' + esc(u.id) + '</span></span>' +
+      return '<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid #1e293b;"><span><b>' + esc(u.fullName || u.id) + '</b> <span style="color:var(--text-muted); font-size:0.78rem;">' + esc(u.studentClass || u.batch || '') + ' • ' + esc(u.id) + '</span><br>' + vd[u.id].html + '</span>' +
         '<span style="display:flex; gap:5px; flex-wrap:wrap;"><button type="button" class="btn btn-blue btn-xs" onclick="teacherAllowMissing(\'' + escA(test.id) + '\', \'' + escA(u.id) + '\')" title="Let the student upload the PDF for 48 hours">⏰ Allow upload</button><button type="button" class="btn btn-purple btn-xs" onclick="teacherSheetPick(\'' + escA(test.id) + '\', \'' + escA(u.id) + '\')">📤 Upload PDF for student</button></span></div>';
     }).join('') + '</div>';
 }
@@ -23868,6 +23903,7 @@ window.FBAPI = {
   attemptStart: function (att) { return setDoc(doc(db, "attempts", docId(att.id)), JSON.parse(JSON.stringify(att))); },
   attemptUpdate: function (id, patch) { return setDoc(doc(db, "attempts", docId(id)), JSON.parse(JSON.stringify(patch)), { merge: true }); },
   attemptGet: async function (id) { const s = await getDoc(doc(db, "attempts", docId(id))); return s.exists() ? s.data() : null; },
+  attemptsForTest: async function (testId) { const snap = await getDocs(query(collection(db, "attempts"), where("testId", "==", String(testId)))); const out = []; snap.forEach(function (d) { const x = d.data(); out.push({ studentId: x.studentId, startedAt: x.startedAt, finishedAt: x.finishedAt, status: x.status, warnings: x.warnings, deviceLabel: x.deviceLabel }); }); return out; },
   attemptDelete: function (id) { return deleteDoc(doc(db, "attempts", docId(id))); },
   // written answer sheets: a small "meta" record + the file itself
   // (a big PDF is split over several documents: <id>, <id>_p1, <id>_p2 …; each stays under Firestore's 1 MB)

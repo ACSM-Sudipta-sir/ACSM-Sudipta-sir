@@ -4019,7 +4019,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261225120000';
+var APP_BUILD = '20261226110000';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -6797,6 +6797,7 @@ function stuPaperPdf(subId, full) {
 // a printable question paper (Save as PDF) — e.g. for a student who missed the exam
 async function testQuestionsPdf(tid, withAns, opt) {
   opt = opt || {};
+  if (examState && cloud.role === 'student') { showToast('🚫 পরীক্ষা চলাকালীন প্রশ্নপত্র ডাউনলোড করা যাবে না। / No download while the exam is running.', 'error'); return; }
   var t = DB.get(K.T).find(function(x) { return x.id === tid; });
   if (!t) return;
   if (t.hasPaperPdf && !withAns) {
@@ -7948,6 +7949,7 @@ function renderPaperAll() {
         '<div style="font-size:1.15rem; font-weight:900;">' + esc(t.title || 'Question paper') + '</div>' +
         '<div style="font-size:0.84rem; color:#cbd5e1;">Time: ' + Number(t.duration || 0) + ' min' + (autoPaper ? '' : ' &nbsp;•&nbsp; Full marks: ' + total + ' &nbsp;•&nbsp; Questions: ' + qs.length) + '</div>' +
       '</div>' +
+      '<div style="margin:8px 0; padding:10px 12px; border-radius:10px; background:rgba(220,38,38,0.16); border:2px solid #ef4444; font-size:0.84rem; color:#fecaca; font-weight:700;">🚫 পরীক্ষা চলাকালীন স্ক্রিনশট, ছবি বা ডাউনলোড নিষেধ; অন্য অ্যাপে যাওয়া, কল রিসিভ ও Back নিষেধ — সতর্কতা ৩ বার, মোট ৫ বার, তারপর auto-submit।<br><span style="font-weight:600;">No screenshot, photo or download while the exam runs. No other app, call or Back — 3 alerts per kind, 5 in all, then auto-submit.</span></div>' +
       '<div style="margin:8px 0; padding:10px 12px; border-radius:10px; background:rgba(139,92,246,0.12); border:1px dashed #8b5cf6; font-size:0.86rem; color:#ddd6fe;">' +
         '✍️ Write the full solutions in your <b>notebook</b> (write the question number). When the time is over press <b>Submit</b>, then upload all pages as <b>one PDF</b>.</div>' +
       (t.hasPaperPdf ? '<div id="paper-pdf-box" style="margin:8px 0;"><div style="color:#fde68a; font-size:0.86rem;">⏳ Loading the question paper…</div></div>' : '') +
@@ -20175,12 +20177,13 @@ function openExamConsent(testId, fromCard) {
           '4. When you finish, press <b>Submit</b>, then upload your pages: a <b>PDF</b>, or simply <b>take photos of the pages</b> — the app makes the PDF for you.<br>' +
           '5. Your teacher checks the sheet and you get marks, your mistakes and hints.' +
         '</div>' +
-        '<label class="col-pill" style="cursor:pointer; display:flex; margin-bottom:14px;"><input type="checkbox" id="consent-agree" checked onchange="document.getElementById(\'start-exam-btn\').disabled = !this.checked"> <span>I have read this and I am ready with my notebook and pen.</span></label>' +
+        paperRulesHtml() +
+        '<label class="col-pill" style="cursor:pointer; display:flex; margin-bottom:14px;"><input type="checkbox" id="consent-agree" onchange="document.getElementById(\'start-exam-btn\').disabled = !this.checked"> <span>আমি সব নিয়ম পড়েছি ও মেনে চলব; আমার খাতা-কলম তৈরি। / I have read and accept every rule, and I am ready with my notebook and pen.</span></label>' +
         '<div style="display:flex; gap:10px;">' +
           '<button type="button" onclick="showScreen(\'view-student-dash\')" class="btn btn-slate">◀ Back</button>' +
-          '<button type="button" id="start-exam-btn" data-tap="go" class="tap-btn red" style="flex:1;">🚀 START EXAM</button>' +
+          '<button type="button" id="start-exam-btn" data-tap="go" class="tap-btn red" style="flex:1;" disabled>🚀 START EXAM</button>' +
         '</div>' +
-        '<div id="start-exam-note" style="font-size:0.76rem; color:var(--text-muted); text-align:center; margin-top:8px;">By pressing Start you agree to the points above.</div>' +
+        '<div id="start-exam-note" style="font-size:0.76rem; color:var(--text-muted); text-align:center; margin-top:8px;">নিয়মগুলো পড়ে টিক দিলে তবেই START চালু হবে। / Tick the box to switch START on.</div>' +
       '</div>'
       : '<div style="background:#1a0f12; border:1px solid #7f1d1d; border-radius:12px; padding:14px; margin-bottom:14px; font-size:0.86rem; line-height:1.75;">' +
         '<b style="color:#fca5a5;">Exam rules — please read</b><br>' +
@@ -20263,6 +20266,44 @@ function showRecDot() {
   document.body.appendChild(d);
 }
 
+// ✍️ Subjective (notebook) exam: the rules shown BEFORE it starts, and the alerts while it runs.
+// Each kind of mistake gets 3 alerts (the 4th time the exam is submitted); in all 5 alerts (the 6th time it is submitted).
+var PAPER_MAX_EACH = 3, PAPER_MAX_ALL = 5;
+var PAPER_KIND = { 'app-switch': 'leave', 'window-blur': 'leave', 'back-button': 'back', 'screenshot-key': 'shot' };
+var PAPER_MSG = {
+  leave: ['ফোনে ঢোকা, অ্যাপ বদলানো, কল রিসিভ করা বা স্ক্রিন বন্ধ করা যাবে না।', 'Do not open another app, receive a call or switch the screen off.'],
+  back:  ['"Back" (পিছনে যাওয়া) চাপা যাবে না।', 'Do not press or swipe "Back".'],
+  shot:  ['🚫 স্ক্রিনশট, ছবি বা ডাউনলোড একেবারেই নিষেধ — পরীক্ষা শেষ না হওয়া পর্যন্ত।', 'No screenshot, photo or download until the exam is over.']
+};
+function paperRulesHtml() {
+  return '<div style="background:#1a0f12; border:1px solid #7f1d1d; border-radius:12px; padding:14px; margin-bottom:14px; font-size:0.86rem; line-height:1.75;">' +
+    '<b style="color:#fca5a5;">📜 পরীক্ষার নিয়ম — শুরুর আগে পড়ুন / Exam rules — read before you start</b><br>' +
+    '1. 📵 পরীক্ষা চলার সময় <b>ফোনে অন্য কিছুতে ঢোকা যাবে না</b> (অন্য অ্যাপ, ট্যাব, মেসেজ, হোম বোতাম)। <b>কল রিসিভ করা যাবে না।</b><br><span style="color:#94a3b8;">Do <b>not</b> open anything else on the phone (another app, tab, message, home button) and <b>do not receive a call</b>.</span><br>' +
+    '2. ◀ <b>"Back" চাপা বা স্ক্রিন পিছনে সরানো যাবে না।</b><br><span style="color:#94a3b8;">Do <b>not</b> press or swipe <b>Back</b>.</span><br>' +
+    '3. 📸 <b>স্ক্রিনশট নেওয়া যাবে না</b> — পরীক্ষার সময় চলাকালীন প্রশ্নপত্রের <b>স্ক্রিনশট, ছবি বা ডাউনলোড কিছুই করা যাবে না</b>। পরীক্ষা শেষ হলে (খাতা জমার সময় পেরোলে) প্রশ্নপত্র ডাউনলোড করতে পারবে।<br><span style="color:#94a3b8;"><b>No screenshot, photo or download</b> of the question paper while the exam time is running. After the exam (once the sheet-upload time is over) you can download it.</span><br>' +
+    '4. ↕ প্রশ্নপত্র <b>স্ক্রল করে</b> পড়তে পারবে — শুধু স্ক্রল করা যাবে।<br><span style="color:#94a3b8;">You <b>may scroll</b> the question paper — scrolling is allowed.</span><br>' +
+    '5. ⚠️ নিয়ম ভাঙলে <b>সতর্কতা (alert)</b> আসবে। <b>প্রতিটি ভুলের জন্য ৩ বার</b>, আর <b>সব মিলিয়ে ৫ বার</b> সুযোগ। তারপর পরীক্ষা <b>নিজে থেকে জমা (auto-submit)</b> হয়ে যাবে।<br><span style="color:#94a3b8;">Breaking a rule shows an <b>alert</b>: <b>3 chances for each kind</b> and <b>5 in all</b>. After that the exam is <b>submitted automatically</b>.</span>' +
+    '</div>';
+}
+function paperAlert(n, kind, k) {
+  var old = document.getElementById('exam-warn-overlay');
+  if (old) old.remove();
+  var m = PAPER_MSG[kind] || PAPER_MSG.leave, last = n >= PAPER_MAX_ALL || k >= PAPER_MAX_EACH;
+  var o = document.createElement('div');
+  o.id = 'exam-warn-overlay';
+  o.style.cssText = 'position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(2,6,23,0.97); z-index:9800; display:flex; align-items:center; justify-content:center; padding:20px;';
+  o.innerHTML = '<div style="max-width:440px; text-align:center;">' +
+    '<div style="font-size:3rem;">⚠️</div>' +
+    '<h2 style="margin:6px 0 8px 0; color:#f87171;">সতর্কতা / Alert ' + n + ' / ' + PAPER_MAX_ALL + '</h2>' +
+    '<p style="color:#e2e8f0; margin:0 0 4px 0; font-weight:700;">' + m[0] + '</p>' +
+    '<p style="color:#cbd5e1; margin:0 0 10px 0;">' + m[1] + '</p>' +
+    '<p style="color:#fca5a5; font-size:0.86rem; margin:0 0 18px 0;">এই ভুল: ' + k + ' / ' + PAPER_MAX_EACH + ' • সব মিলিয়ে: ' + n + ' / ' + PAPER_MAX_ALL + '<br>' +
+      (last ? '<b>এটাই শেষ সতর্কতা — আবার হলে পরীক্ষা নিজে থেকে জমা হয়ে যাবে।</b><br><b>Last alert — next time the exam is submitted automatically.</b>' : 'আবার হলে সুযোগ কমবে; সীমা পেরোলে পরীক্ষা নিজে থেকে জমা হবে।<br>Limit crossed = automatic submit.') + '</p>' +
+    '<button type="button" id="warn-ok-btn" class="btn btn-red btn-block">বুঝেছি, পরীক্ষায় ফিরছি / I understand — back to the exam</button></div>';
+  document.body.appendChild(o);
+  document.getElementById('warn-ok-btn').onclick = function() { o.remove(); };
+}
+
 // ---------------- watching the student: warnings and automatic submit ----------------
 function examViolation(type, detail) {
   var st = examState;
@@ -20270,6 +20311,23 @@ function examViolation(type, detail) {
   var now = Date.now();
   if (now - (st.lastViolationAt || 0) < 1500) return;      // one action = one warning
   st.lastViolationAt = now;
+  if (st.relaxed) {
+    var kind = PAPER_KIND[type] || 'leave';
+    st.warnBy = st.warnBy || {};
+    st.warnBy[kind] = (st.warnBy[kind] || 0) + 1;
+    st.warnings++;
+    examLog(type, detail);
+    var pb = document.getElementById('strike-badge');
+    if (pb) { pb.textContent = '⚠ Alerts: ' + Math.min(st.warnings, PAPER_MAX_ALL) + ' / ' + PAPER_MAX_ALL; pb.style.color = '#f87171'; }
+    saveAttemptProgress(true);
+    if (st.warnBy[kind] > PAPER_MAX_EACH || st.warnings > PAPER_MAX_ALL) {
+      showToast('নিয়ম বারবার ভাঙায় পরীক্ষা নিজে থেকে জমা হচ্ছে। / Submitting automatically.', 'error');
+      finishExamNow('violations');
+      return;
+    }
+    paperAlert(st.warnings, kind, st.warnBy[kind]);
+    return;
+  }
   st.warnings++;
   examLog(type, detail);
   var badge = document.getElementById('strike-badge');
@@ -20326,6 +20384,31 @@ function installExamGuard() {
     showExamWatermark();
     var rg = { relaxed: true, block: function(e) { e.preventDefault(); e.stopPropagation(); return false; } };
     ['contextmenu', 'copy', 'cut', 'dragstart'].forEach(function(ev) { document.addEventListener(ev, rg.block, true); });
+    // 📵 leaving the page (another app, a call, the home button), Back, and a screenshot key = an alert (3 each, 5 in all)
+    rg.shield = function(on) { document.body.classList.toggle('exam-shield', !!on); };
+    rg.vis = function() { rg.shield(document.hidden); if (document.hidden) examViolation('app-switch', 'leave'); };
+    rg.blur = function() {
+      rg.shield(true);
+    setTimeout(function() { if (examState === st && !document.hidden && !document.hasFocus()) examViolation('window-blur', 'leave'); else if (!document.hidden) rg.shield(false); }, 700);
+    };
+    rg.focus = function() { if (!document.hidden) rg.shield(false); };
+    rg.key = function(e) {
+      var k = e.key || '';
+      if (k === 'PrintScreen' || (e.metaKey && e.shiftKey && /^[345s]$/i.test(k))) {
+        e.preventDefault();
+        try { navigator.clipboard.writeText('').catch(function() {}); } catch (er) {}
+        examViolation('screenshot-key', 'shot');
+      }
+    };
+    rg.keyup = function(e) { if (e.key === 'PrintScreen') { try { navigator.clipboard.writeText('').catch(function() {}); } catch (er) {} examViolation('screenshot-key', 'shot'); } };
+    rg.pop = function() { try { history.pushState({ exam: 1 }, '', location.href); } catch (er) {} if (examState === st && !st.finishing) examViolation('back-button', 'back'); };
+    try { history.pushState({ exam: 1 }, '', location.href); } catch (er) {}
+    document.addEventListener('visibilitychange', rg.vis);
+    window.addEventListener('blur', rg.blur);
+    window.addEventListener('focus', rg.focus);
+    document.addEventListener('keydown', rg.key, true);
+    document.addEventListener('keyup', rg.keyup, true);
+    window.addEventListener('popstate', rg.pop);
     document.body.classList.add('exam-locked', 'exam-paper');
     st.guard = rg;
     return;
@@ -20384,6 +20467,9 @@ function removeExamGuard(st) {
     var w0 = document.getElementById('exam-wm');
     if (w0) w0.remove();
     if (g.block) ['contextmenu', 'copy', 'cut', 'dragstart'].forEach(function(ev) { document.removeEventListener(ev, g.block, true); });
+    if (g.vis) { document.removeEventListener('visibilitychange', g.vis); window.removeEventListener('blur', g.blur); window.removeEventListener('focus', g.focus); document.removeEventListener('keydown', g.key, true); document.removeEventListener('keyup', g.keyup, true); window.removeEventListener('popstate', g.pop); }
+    document.body.classList.remove('exam-shield');
+    var ow = document.getElementById('exam-warn-overlay'); if (ow) ow.remove();
     document.body.classList.remove('exam-locked', 'exam-paper');
     st.guard = null;
     keepAwake(false);
@@ -20457,7 +20543,7 @@ async function launchActiveExam() {
   var say = function(m) { if (btn) btn.textContent = m; };
   var sayNote = function(m) { if (note) note.innerHTML = m; };
   if (btn) btn.disabled = true;
-  // subjective (notebook) exams are relaxed: no camera, no full screen, no warnings — the screen just stays on
+  // subjective (notebook) exams: no camera, no full screen; leaving the page / Back / screenshot give alerts (3 each, 5 in all)
   var relaxed = isPaperExam(t);
   var reenable = function() { examStarting = false; if (btn) { btn.disabled = false; btn.textContent = '🚀 START EXAM'; } };
   var stream = null;
@@ -21699,7 +21785,7 @@ function recShow() {
 }
 function recStep(d) { recPlay.i = Math.max(0, Math.min(recPlay.urls.length - 1, recPlay.i + d)); recShow(); }
 
-var EVENT_LABELS = { 'exam-started': '▶ Exam started', 'exam-finished': '■ Exam finished', 'app-switch': '⚠ Left the exam page', 'window-blur': '⚠ Window lost focus', 'fullscreen-exit': '⚠ Left full screen', 'screenshot-key': '⚠ Screenshot key pressed', 'camera-off': '⚠ Camera switched off', 'blocked-key': 'Blocked key', 'recording-upload-failed': 'Recording could not be uploaded', 'recorder-failed': 'Recorder problem' };
+var EVENT_LABELS = { 'exam-started': '▶ Exam started', 'exam-finished': '■ Exam finished', 'app-switch': '⚠ Left the exam page', 'window-blur': '⚠ Window lost focus', 'fullscreen-exit': '⚠ Left full screen', 'screenshot-key': '⚠ Screenshot key pressed', 'back-button': '⚠ Pressed Back', 'camera-off': '⚠ Camera switched off', 'blocked-key': 'Blocked key', 'recording-upload-failed': 'Recording could not be uploaded', 'recorder-failed': 'Recorder problem' };
 
 function openExamProfile(subId) {
   var s = DB.get(K.S).find(function(x) { return x.id === subId; });
@@ -21716,9 +21802,9 @@ function openExamProfile(subId) {
     var box = document.getElementById('profile-body');
     if (!box) return;
     var events = (att && att.events) || [];
-    var nBad = events.filter(function(e) { return /switch|blur|fullscreen|screenshot|camera/.test(e.type || ''); }).length;
+    var nBad = events.filter(function(e) { return /switch|blur|fullscreen|screenshot|back-button|camera/.test(e.type || ''); }).length;
     var rows = events.map(function(e) {
-      var bad = /switch|blur|fullscreen|screenshot|camera/.test(e.type || '');
+      var bad = /switch|blur|fullscreen|screenshot|back-button|camera/.test(e.type || '');
       return '<tr><td style="white-space:nowrap;">' + (e.t ? new Date(e.t).toLocaleTimeString('en-GB') : '—') + '</td><td style="color:' + (bad ? '#fca5a5' : '#cbd5e1') + '; font-weight:' + (bad ? '700' : '400') + ';">' + esc(EVENT_LABELS[e.type] || e.type || '') + '</td><td style="font-size:0.78rem; color:var(--text-muted);">' + esc(e.detail || '') + '</td></tr>';
     }).join('');
     box.innerHTML =

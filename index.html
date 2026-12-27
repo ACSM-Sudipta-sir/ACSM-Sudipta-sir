@@ -2267,7 +2267,7 @@ function thankAfterUpload(what, title) {
 function thankAfterExam(paper, sub) {
   var first = String((currentUser && currentUser.fullName) || '').trim().split(/\s+/)[0] || '';
   showHello('🎉', 'Thank you' + (first ? ', ' + esc(first) : '') + '!', paper
-    ? 'Your exam is submitted.<br>Now upload your answer sheet (PDF / photos).'
+    ? 'Your exam paper is submitted.<br>⏰ Upload your answer sheet (PDF / photos) within ' + (function() { try { var tt = DB.get(K.T).find(function(x) { return sub && x.id === sub.testId; }); return tt ? paperUploadMin(tt) : 20; } catch (e) { return 20; } })() + ' minutes after the exam time.'
     : 'Your exam is submitted.' + (sub && sub.maxScore ? '<br>Score: <b>' + sub.score + ' / ' + sub.maxScore + '</b>' : ''), '#16a34a', '#0d9488', 3500);
 }
 
@@ -4019,7 +4019,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261226150000';
+var APP_BUILD = '20261227170000';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -7939,7 +7939,7 @@ function renderPaperAll() {
   var rows = autoPaper ? '' : qs.map(function(q, i) {
     return '<div id="paper-q-' + i + '" style="padding:14px 0; border-bottom:1px dashed #334155; scroll-margin-top:130px;">' +
       '<div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">' +
-        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + (t.hasPaperPdf ? '<span style="color:var(--text-muted);">(see the question paper above)</span>' : mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + paperOptsHtml(q)) + '</div>' +
+        '<div style="flex:1; min-width:0; overflow-x:auto; font-size:1.02rem; line-height:1.7; white-space:pre-line;"><b style="color:#fcd34d;">Q' + (i + 1) + '.</b> ' + (t.hasPaperPdf ? '<span style="color:var(--text-muted);">(see the question paper above)</span>' : mxa(q.text) + srcBadge(pyqTagOf(q)) + qImgTag(q) + (q.needsFigure && !q.hasImage && q.figureNote ? '<div style="margin:6px 0; font-size:0.84rem; color:#93c5fd;">🖼 ' + esc(q.figureNote) + '</div>' : '') + paperOptsHtml(q)) + '</div>' +
         '<span class="badge" style="background:#1e293b; flex-shrink:0;">[' + Number(q.marks || 0) + ']</span>' +
       '</div></div>';
   }).join('');
@@ -14818,7 +14818,72 @@ function ebPdfMarksList(txt) {
   });
   return out.slice(0, 80);
 }
-function ebPdfOn(st) { return !!(st.pdfPaper || (st.pdfPaperHas && !st.pdfPaperOff)); }
+function ebPdfOn(st) { return !!(!ebJsonOn(st) && (st.pdfPaper || (st.pdfPaperHas && !st.pdfPaperOff))); }
+// 📥 Subjective exam, route 2: the question paper as JSON (made from a PDF by an AI). Students read the questions on the
+// exam page as normal text — one below the other, scrolling down — and the checker gets every question with its marks.
+function ebJsonOn(st) { return !!(st.examFormatMode === 'Subjective' && st.jsonQs && st.jsonQs.length); }
+var EB_JSON_PROMPT =
+  'I attach the QUESTION PAPER PDF of an exam. Turn it into JSON and reply with ONLY the JSON (no explanation).\n\n' +
+  'FORMAT:\n{"questions":[{"text":"<the full question>","marks":<number>,"options":[],"correct":0,"answer":"<final answer>","solution":"<step-wise solution with the marking scheme>","figure":""}]}\n\n' +
+  'RULES:\n' +
+  '1. One entry per question NUMBER of the paper, in the SAME ORDER as the paper (Q1, Q2, Q3 …). Sub-parts (a), (b), (c) stay INSIDE the same entry\'s "text" (write each on a new line using \\n). Do not number the questions yourself.\n' +
+  '2. "marks" = the marks PRINTED in the paper for that whole question (add the sub-part marks up if only parts are marked). Never invent or change marks. If a part has its own marks write them in the text, e.g. "(a) … [2]".\n' +
+  '3. Every formula in LaTeX between \\( and \\) (display maths between \\[ and \\]). Never leave raw LaTeX without those brackets. Keep fractions, roots, powers, matrices, integrals, limits exactly.\n' +
+  '4. "options": only for an MCQ question — the options in order, without the A) B) letters; "correct" = the number of the right option (0 = first). For a normal question use "options":[] and "correct":0.\n' +
+  '5. "figure": if the question has a graph / diagram / table that cannot be written as text, describe it in one line (e.g. "graph of y = x^2 with the region x = 1 to 3 shaded"); otherwise "".\n' +
+  '6. "answer" = the final answer; "solution" = a short step-wise solution. Write a marking scheme inside it: each step with its marks, adding up to the question\'s marks (e.g. "Step 1: … [1]  Step 2: … [1]  Answer [1]"). Use the solutions printed in the PDF if there are any; otherwise solve it yourself carefully.\n' +
+  '7. Do not skip any question. "Attempt any N" instructions go inside the "text" of the questions they belong to.\n' +
+  '8. Reply with valid JSON only: double quotes, no trailing commas, nothing before { or after }.';
+function ebJsonParse(txt) {
+  var s = String(txt || '').replace(/^\uFEFF/, '').trim();
+  s = s.replace(/^```[a-zA-Z]*\s*/, '').replace(/```\s*$/, '').trim();
+  var a = s.search(/[\[{]/); if (a < 0) throw new Error('No JSON found — paste the whole reply of the AI.');
+  var data = JSON.parse(s.slice(a, Math.max(s.lastIndexOf(']'), s.lastIndexOf('}')) + 1));
+  var arr = Array.isArray(data) ? data : (data.questions || data.items || data.paper || []);
+  if (!Array.isArray(arr) || !arr.length) throw new Error('The JSON has no "questions" list.');
+  var out = [], bad = [];
+  arr.slice(0, 80).forEach(function(q, i) {
+    var text = String(q.text || q.question || q.q || '').trim();
+    var marks = Number(q.marks != null ? q.marks : q.mark);
+    if (!text) { bad.push('Q' + (i + 1) + ': no text'); return; }
+    if (!(marks > 0)) { bad.push('Q' + (i + 1) + ': marks missing'); return; }
+    var opts = Array.isArray(q.options) ? q.options.map(function(o) { return String(o || '').trim(); }).filter(Boolean) : [];
+    var fig = String(q.figure || q.figureNote || '').trim();
+    out.push({ text: text, marks: Math.round(marks * 4) / 4, options: opts.length >= 2 ? opts : [], correct: Math.max(0, Math.floor(Number(q.correct) || 0)), answer: String(q.answer || q.answerText || '').trim(), solution: String(q.solution || q.explanation || '').trim(), figure: fig && !/^(none|no|-)$/i.test(fig) ? fig : '' });
+  });
+  if (bad.length) throw new Error(bad.slice(0, 5).join('; ') + (bad.length > 5 ? ' …' : ''));
+  return out;
+}
+function ebJsonCopy() { copyTextSafe(EB_JSON_PROMPT, '📋 Prompt copied — paste it in Claude / Gemini together with your question-paper PDF, then paste the JSON reply here.'); }
+function ebJsonUse() {
+  var st = examBuilderState, box = document.getElementById('eb-json-in');
+  try { st.jsonQs = ebJsonParse(box && box.value); }
+  catch (e) { showToast('❌ ' + ((e && e.message) || 'Could not read the JSON'), 'error'); return; }
+  st.pdfPaper = null; st.pdfPaperOff = true; st.pickIds = {}; st.pickOrder = [];
+  renderExamBuilderModalBody();
+  showToast('✅ ' + st.jsonQs.length + ' questions imported. Students will read them on the exam page (no PDF).', 'success');
+}
+function ebJsonRemove() { var st = examBuilderState; st.jsonQs = []; st.pdfPaperOff = false; renderExamBuilderModalBody(); }
+function ebJsonHtml(st) {
+  var on = ebJsonOn(st), qs = st.jsonQs || [], tot = qs.reduce(function(a, q) { return a + q.marks; }, 0);
+  return '<div style="background:#090d16; border:1px solid #f59e0b; border-radius:12px; padding:12px; margin:0 0 12px 0;">' +
+    '<div style="font-weight:900; color:#fcd34d;">📥 Import Questions (JSON) <span style="font-weight:600; font-size:0.76rem; color:var(--text-muted);">— advanced: use this instead of the PDF</span></div>' +
+    '<div style="font-size:0.78rem; color:var(--text-muted); margin:4px 0 8px 0;">1) Press <b>📋 Copy the prompt</b> and give it to Claude / Gemini together with your question-paper PDF. 2) Paste its JSON reply below and press <b>✅ Use these questions</b>. The students then read the questions on the exam page as normal text, one below the other (just scroll) — <b>no PDF</b>. The answer sheets are checked with each question\'s own marks.</div>' +
+    '<button type="button" class="btn btn-amber btn-sm" onclick="ebJsonCopy()">📋 Copy the prompt</button>' +
+    (on ? '' : '<textarea id="eb-json-in" class="input" rows="4" style="margin:8px 0 6px 0; font-family:monospace; font-size:0.78rem;" placeholder="Paste the JSON reply here …"></textarea><button type="button" class="btn btn-green btn-sm" onclick="ebJsonUse()">✅ Use these questions</button>') +
+    (on ? '<div style="margin-top:8px; font-size:0.84rem; color:#86efac;">✅ <b>' + qs.length + '</b> questions imported • <b style="color:#fcd34d;">Total ' + tot + ' marks</b> <button type="button" class="btn btn-slate btn-xs" onclick="ebJsonRemove()">✕ Remove / paste again</button>' +
+      '<div style="max-height:180px; overflow:auto; margin-top:6px; font-size:0.78rem; color:#cbd5e1;">' + qs.map(function(q, i) { return '<div style="padding:3px 0; border-bottom:1px solid #1e293b;"><b style="color:#fcd34d;">Q' + (i + 1) + '</b> [' + q.marks + '] ' + mx(q.text.slice(0, 160)) + (q.figure ? ' <span style="color:#fca5a5;">🖼 ' + esc(q.figure.slice(0, 50)) + '</span>' : '') + '</div>'; }).join('') + '</div></div>' : '') +
+  '</div>';
+}
+function ebJsonToQuestions(st, testId) {
+  return (st.jsonQs || []).map(function(q, i) {
+    var o = { id: 'jq_' + testId + '_' + (i + 1), text: q.text, qType: 'Subjective', marks: q.marks, difficulty: 'Medium', partition: st.targetClass, answerText: q.answer || '', explanation: q.solution || '' };
+    if (q.options && q.options.length >= 2) { o.options = q.options.slice(); o.correct = Math.min(q.correct, q.options.length - 1); o.paperMcq = true; if (!o.answerText) o.answerText = String.fromCharCode(65 + o.correct) + ') ' + q.options[o.correct]; }
+    if (q.figure) { o.needsFigure = true; o.figureNote = q.figure; }
+    return o;
+  });
+}
+
 function ebPdfPaperHtml(st) {
   var list = ebPdfMarksList(st.pdfPaperMarks), tot = list.reduce(function(a, b) { return a + b; }, 0), on = ebPdfOn(st);
   return '<div style="background:#090d16; border:1px solid #38bdf8; border-radius:12px; padding:12px; margin:0 0 12px 0;">' +
@@ -14893,6 +14958,7 @@ function openExamBuilderModal(testId, mode) {
   st.qMarks = {};
   if (existing) (existing.questions || []).forEach(function(q) { if (q.id && Number(q.marks) > 0 && (existing.examFormatMode === 'Subjective' || Number(q.marks) !== Number(existing.defaultMarksPerQ || 2)) && !(existing.examFormatMode === 'AS_IS' && q.qType === 'Subjective' && Number(q.marks) === Number(existing.subjMarks || 4))) st.qMarks[q.id] = Number(q.marks); });
   st.pickOpen = false; st.plan = {}; st.planExtraN = 0; st.planExtraM = 0; st.planMcq = 0; st.qMcq = {};
+  st.jsonQs = (existing && existing.examFormatMode === 'Subjective' && (existing.questions || []).length && (existing.questions || []).every(function(q) { return /^jq_/.test(String(q.id)); })) ? existing.questions.map(function(q) { return { text: q.text, marks: Number(q.marks), options: q.options || [], correct: Number(q.correct) || 0, answer: q.answerText || '', solution: q.explanation || '', figure: q.figureNote || '' }; }) : [];
   st.pdfPaper = null; st.pdfPaperOff = false; st.pdfPaperHas = !!(existing && existing.hasPaperPdf); st.pdfPaperPages = existing ? Number(existing.paperPdfPages || 0) : 0;
   st.pdfPaperMarks = existing && existing.hasPaperPdf ? (existing.questions || []).map(function(q) { return q.marks; }).join(', ') : '';
   if (existing) (existing.questions || []).forEach(function(q) { if (q.id && q.paperMcq) st.qMcq[q.id] = true; });
@@ -15177,7 +15243,9 @@ function renderExamBuilderModalBody() {
   }, 0);
   var subjLike = st.examFormatMode === 'Subjective' || mixed;
   var pdfQ = (wr && ebPdfOn(st)) ? ebPdfMarksList(st.pdfPaperMarks) : null;     // a PDF paper: the questions are in the PDF, only their marks are typed
-  if (pdfQ) { short = false; totalMarks = pdfQ.reduce(function(a, b) { return a + b; }, 0); }
+  var jq = (wr && ebJsonOn(st)) ? st.jsonQs : null;
+  if (jq) { short = false; totalMarks = jq.reduce(function(a, q) { return a + q.marks; }, 0); }
+  else if (pdfQ) { short = false; totalMarks = pdfQ.reduce(function(a, b) { return a + b; }, 0); }
   else if (wr) { short = !pickList.length; if (!pickList.length) totalMarks = 0; }   // a written paper: only the picked questions count
 
   var modeBtn = function(val, label) {
@@ -15276,7 +15344,7 @@ function renderExamBuilderModalBody() {
 
     '<label class="label">② Chapters &amp; topics (tick the whole chapter, or open it ▸ and tick single topics — nothing ticked = all chapters)</label>' +
     chips +
-    picker + orderBox + (st.examFormatMode === 'Subjective' ? ebPdfPaperHtml(st) : '') + (st.examFormatMode === 'Subjective' && st.repick !== false && !ebPdfOn(st) ? ebPlanHtml(st) : '') +
+    (jq ? '' : picker + orderBox) + (st.examFormatMode === 'Subjective' ? ebJsonHtml(st) + (jq ? '' : ebPdfPaperHtml(st)) : '') + (st.examFormatMode === 'Subjective' && st.repick !== false && !ebPdfOn(st) && !jq ? ebPlanHtml(st) : '') +
 
     '<div class="grid-2">' +
       '<div><label class="label">③ Exam format</label><div style="display:flex; gap:6px; flex-wrap:wrap;">' + (jeeMode ? '<span class="badge badge-mcq" style="padding:8px 12px;">🔘 MCQ only (JEE)</span>' : modeBtn('MCQ', '🔘 MCQ') + modeBtn('Subjective', '✍️ Subjective') + modeBtn('AS_IS', '📋 Mixed')) + '</div></div>' +
@@ -15311,7 +15379,7 @@ function renderExamBuilderModalBody() {
     '</div>' +
 
     '<div style="padding:10px 12px; border-radius:10px; background:' + (short ? 'rgba(220,38,38,0.15)' : 'rgba(5,150,105,0.15)') + '; font-size:0.84rem; margin-bottom:12px;">' +
-      (short ? '⚠️ ' : '✅ ') + (pdfQ ? (pdfQ.length ? '<b>' + pdfQ.length + '</b> question(s) in the PDF paper' : 'PDF question paper — the questions and marks are read from the PDF when you check') : wr ? '<b>' + pickList.length + '</b> question(s) in this paper' : '<b>' + avail + '</b> question(s) available for this exam') +
+      (short ? '⚠️ ' : '✅ ') + (jq ? '<b>' + jq.length + '</b> imported question(s) (JSON)' : pdfQ ? (pdfQ.length ? '<b>' + pdfQ.length + '</b> question(s) in the PDF paper' : 'PDF question paper — the questions and marks are read from the PDF when you check') : wr ? '<b>' + pickList.length + '</b> question(s) in this paper' : '<b>' + avail + '</b> question(s) available for this exam') +
       (pickList.length || wr ? '' : ' <span style="color:var(--text-muted);">(Easy ' + avD.Easy + ' • Medium ' + avD.Medium + ' • Hard ' + avD.Hard + ')</span>') +
       (excl.length ? ' <span style="color:var(--text-muted);">(left out: ' + excl.join(', ') + ')</span>' : '') +
       (mixShort.length ? ' — not enough: ' + mixShort.join(', ') + '. Tick more chapters or lower the numbers.' : (short ? (pdfQ ? '' : wr ? ' — no question yet: fill the 📐 plan above and press “Pick the questions”, or tick questions by hand.' : ' — you asked for ' + N + '. Select more chapters or lower the number.') : '')) +
@@ -15345,11 +15413,11 @@ function saveExamFromBuilder() {
   var newTestId = st.editingTestId || ('test_' + Date.now());
   var pdfList = ebPdfMarksList(st.pdfPaperMarks), pdfAuto = !pdfList.length, pdfMode = st.examFormatMode === 'Subjective' && ebPdfOn(st);
   // ✍️ a written paper is made only from picked questions (each with its own marks): nothing picked yet → the plan is used
-  if (!pdfMode && st.examFormatMode === 'Subjective' && !Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; }) && !(st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length)) {
+  if (!pdfMode && st.examFormatMode === 'Subjective' && !ebJsonOn(st) && !Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; }) && !(st.editingTestId && !st.repick && st.keepQuestions && st.keepQuestions.length)) {
     if (ebPlanTotals(st).q) ebPlanFill();
     if (!Object.keys(st.pickIds || {}).some(function(k) { return st.pickIds[k]; })) { showToast('Add questions first: fill the 📐 plan and press “Pick the questions”, or tick questions by hand.', 'error'); return; }
   }
-  var picked = pdfMode ? [] : DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && ebInSrc(st, q); });
+  var picked = (pdfMode || ebJsonOn(st)) ? [] : DB.get(K.QB).filter(function(q) { return st.pickIds && st.pickIds[q.id] && ebInSrc(st, q); });
   // 🗂 in the order the teacher arranged (Q1, Q2 …)
   var pickPos = {}; ebPickSeq(st).forEach(function(id, i) { pickPos[id] = i; });
   picked.sort(function(a, b) { return pickPos[a.id] - pickPos[b.id]; });
@@ -15360,6 +15428,9 @@ function saveExamFromBuilder() {
     selected = pdfList.map(function(m, i) {
       return { id: 'pq_' + newTestId + '_' + (i + 1), text: 'Question ' + (i + 1) + ' — see the question paper PDF', qType: 'Subjective', marks: m, difficulty: 'Medium', partition: st.targetClass, answerText: '', explanation: '' };
     });
+  } else if (ebJsonOn(st)) {
+    selected = ebJsonToQuestions(st, newTestId);
+    N = selected.length;
   } else if (picked.length) {
     // exactly the questions the teacher ticked
     N = picked.length;
@@ -21362,6 +21433,32 @@ function showSolutions(show, msg) {
   if (show && sol) setTimeout(function() { renderMath(sol); }, 30);
 }
 
+// ⏰ a written exam: "time is over — your exam paper is submitted — upload your answer sheet within N minutes" with a running clock
+function sheetTimeBanner(t, sub) {
+  var over = paperExamOverAt(t, sub), dl = sheetDeadline(t, sub), now = nowMs(), mins = paperUploadMin(t);
+  var timeOver = now >= over;
+  return '<div style="background:rgba(220,38,38,0.14); border:2px solid #ef4444; border-radius:12px; padding:12px 14px; margin-bottom:10px; color:#fecaca;">' +
+    '<div style="font-size:1.02rem; font-weight:900;">' + (timeOver ? '⏰ সময় শেষ! / Time is over!' : '✅ আপনার পরীক্ষার পেপার জমা হয়েছে / Your exam paper is submitted') + '</div>' +
+    '<div style="margin-top:4px; font-size:0.9rem; line-height:1.6;">' + (timeOver
+      ? 'আপনার <b>পরীক্ষার পেপার জমা হয়ে গেছে</b>। এখন <b>' + mins + ' মিনিটের মধ্যে</b> খাতার PDF আপলোড করুন।<br><span style="color:#fca5a5;">Your exam paper is submitted. Upload your answer sheet <b>within ' + mins + ' minutes</b> (till ' + fmtDateTime(dl) + ').</span>'
+      : 'পরীক্ষার সময় শেষ হবে <b>' + fmtDateTime(over) + '</b>-এ। তারপর <b>' + mins + ' মিনিটের মধ্যে</b> (' + fmtDateTime(dl) + '-এর আগে) খাতার PDF আপলোড করতে হবে।<br><span style="color:#fca5a5;">The exam time ends at ' + fmtDateTime(over) + '. Upload your answer sheet within ' + mins + ' minutes after that (before ' + fmtDateTime(dl) + ').</span>') + '</div>' +
+    '<div style="margin-top:6px; font-size:1.3rem; font-weight:900; color:#fff;">⏳ <span id="sheet-cd" data-dl="' + dl + '">' + sheetCdText(dl) + '</span> <span style="font-size:0.78rem; font-weight:600; color:#fca5a5;">বাকি / left</span></div></div>';
+}
+function sheetCdText(dl) {
+  var s = Math.max(0, Math.round((Number(dl) - nowMs()) / 1000)), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return (h ? h + ':' + padZeros(m, 2) : padZeros(m, 2)) + ':' + padZeros(x, 2);
+}
+function sheetCdStart(sub) {
+  clearInterval(window.sheetCdTimer);
+  window.sheetCdTimer = setInterval(function() {
+    var el = document.getElementById('sheet-cd');
+    if (!el) { clearInterval(window.sheetCdTimer); return; }
+    var dl = Number(el.getAttribute('data-dl'));
+    el.textContent = sheetCdText(dl);
+    if (nowMs() > dl) { clearInterval(window.sheetCdTimer); renderSheetBlock(sub); }
+  }, 1000);
+}
+
 function renderSheetBlock(sub) {
   var box = document.getElementById('sheet-block');
   if (!box || !currentUser) return;
@@ -21385,11 +21482,13 @@ function renderSheetBlock(sub) {
     if (redoAsked && !redone) html += '<div class="blink-live" style="background:rgba(234,179,8,0.12); border:1px solid #ca8a04; border-radius:10px; padding:10px 12px; margin-bottom:10px; color:#fde68a;"><b>🔁 Your teacher wants you to correct your mistakes.</b><br><span style="font-size:0.86rem;">Read the mistakes and hints above, solve those questions again in your notebook, then upload the corrected pages.</span></div>';
     else if (redone) html += '<p style="margin:0 0 8px 0; color:#6ee7b7;">✅ Corrected sheet uploaded on ' + fmtDateTime(meta.uploadedAt) + '. Your teacher will check it again.</p>';
     else if (meta) html += '<p style="margin:0 0 8px 0; color:#6ee7b7;">✅ Uploaded: <b>' + esc(meta.name || 'answer sheet') + '</b> (' + (meta.pages ? meta.pages + ' page(s)' : 'PDF') + ') on ' + fmtDateTime(meta.uploadedAt) + '. Your teacher will check it and give your marks.</p>';
+    else if (open && paper) html += sheetTimeBanner(t, sub) + '<p style="margin:0 0 8px 0; color:#cbd5e1; font-size:0.9rem;">Upload the pages you wrote in your notebook — a <b>PDF</b>, or just <b>take photos of the pages</b> (the app makes the PDF). Upload before <b>' + fmtDateTime(deadline) + '</b>.<br><span style="color:#fcd34d;">The answers and full solutions open as soon as your sheet is uploaded.</span></p>';
     else if (open) html += '<p style="margin:0 0 8px 0; color:#cbd5e1; font-size:0.9rem;">Upload the pages you wrote in your notebook — a <b>PDF</b>, or just <b>take photos of the pages</b> (the app makes the PDF). ' + (lateNow ? '<b style="color:#fca5a5;">The upload time ended on ' + fmtDateTime(deadline) + ' — you can still upload now, it will be marked LATE.</b>' : 'Upload before <b>' + fmtDateTime(deadline) + '</b>.') + (paper ? '<br><span style="color:#fcd34d;">The answers and full solutions open as soon as your sheet is uploaded.</span>' : '') + '</p>';
     else html += '<p style="margin:0; color:#fca5a5; font-weight:700;">🔒 The time for uploading the answer sheet is over' + (meta ? '' : ' — no PDF was uploaded') + '. You cannot upload now. If you have a genuine reason, tell your teacher — only the teacher can open the upload again.</p>';
     if (open) html += '<button type="button" class="btn ' + (meta && !(redoAsked && !redone) ? 'btn-slate' : 'btn-purple blink-live') + '" onclick="openSheetUpload(\'' + escA(sub.id) + '\')">' + (redoAsked && !redone ? '📤 Upload corrected sheet' : (meta ? '🔁 Replace answer sheet' : '📤 Upload Answer Sheet')) + '</button>';
     box.innerHTML = html + '</div>';
     if (open) keepAwake(true);
+    if (paper && open && !meta) sheetCdStart(sub);
     // solutions: for a written exam see paperUnlockState; a correction asked by the teacher closes them again
     var corr = !!(redoAsked && !redone);
     if (paper) {

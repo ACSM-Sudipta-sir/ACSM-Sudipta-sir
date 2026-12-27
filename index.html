@@ -283,6 +283,12 @@
     body.exam-locked #view-exam { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     @media print { body.exam-paper #view-exam, body.exam-paper #exam-wm { display: none !important; } }
     .q-img-wrap { margin: 10px 0 4px 0; text-align: center; }
+    /* a written exam: plain black screen, clear white words, big clear pictures (tap = full screen) */
+    body.exam-paper #view-exam, body.exam-paper #view-exam .card { background: #000 !important; }
+    body.exam-paper #view-exam .card { border: 1px solid #1f2937 !important; box-shadow: none !important; }
+    body.exam-paper #exam-question-area { color: #fff; font-size: 1.04rem; }
+    body.exam-paper #exam-question-area .q-img-wrap { margin: 12px 0; }
+    body.exam-paper #exam-question-area .q-img { width: 100%; max-width: 100%; max-height: none; height: auto; object-fit: contain; padding: 6px; background: #fff; image-rendering: auto; cursor: zoom-in; }
     .q-img { max-width: 100%; max-height: 320px; border-radius: 10px; background: #fff; border: 1px solid #334155; padding: 4px; min-width: 60px; min-height: 40px; }
     /* chapters: small tiles, many in a row, so a whole class fits on one screen */
     .qb-chap-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 7px; max-height: 62vh; overflow-y: auto; padding: 2px 4px 6px 2px; }
@@ -4019,7 +4025,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261227170000';
+var APP_BUILD = '20261227190000';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -4540,7 +4546,7 @@ var selectedCheckMonth = '10';
 // rules page. During the exam itself only the logo is shown (no name / number) — the teacher's wish.
 function examPageMark() {
   var a = document.querySelector('.view-section.active'), id = a ? a.id : '';
-  var on = id === 'view-consent' ||
+  var on = id === 'view-consent' || id === 'view-exam' ||
     (id === 'view-student-dash' && typeof studentTab !== 'undefined' && ['tests', 'examalert', 'completed'].indexOf(studentTab) !== -1);
   document.body.classList.toggle('exam-page', !!on);
   stuNameTag(cloud.role === 'student' && !!currentUser && (id === 'view-exam' || id === 'view-result'));
@@ -7958,6 +7964,7 @@ function renderPaperAll() {
     '</div>';
   if (t.hasPaperPdf) setTimeout(function() { paperPdfShow(t); }, 30);
   renderExamPalette();
+  var qa0 = document.getElementById('exam-question-area'); if (qa0) qa0.onclick = function(e) { var tg = e.target; if (tg && tg.classList && tg.classList.contains('q-img') && tg.src) qImgZoom(tg.src); };
   setTimeout(function() { renderMath(document.getElementById('exam-question-area')); hydrateQImages(document.getElementById('exam-question-area')); }, 30);
 }
 function renderCurrentExamQuestion() {
@@ -14863,6 +14870,28 @@ function ebJsonUse() {
   renderExamBuilderModalBody();
   showToast('✅ ' + st.jsonQs.length + ' questions imported. Students will read them on the exam page (no PDF).', 'success');
 }
+// 🖼 a picture for an imported (JSON) question: shown big and clear to the students (tap = full screen)
+function ebJsonPic(i, inp) {
+  var f = (inp.files || [])[0]; if (!f) return;
+  var st = examBuilderState, q = (st.jsonQs || [])[i]; if (!q) return;
+  var r = new FileReader();
+  r.onload = function(ev) {
+    var img = new Image();
+    img.onload = function() { q.img = shrinkCanvasImage(img); q.keepImg = false; renderExamBuilderModalBody(); showToast('🖼️ Picture added to Q' + (i + 1) + '.', 'success'); };
+    img.onerror = function() { showToast('Could not read this picture.', 'error'); };
+    img.src = ev.target.result;
+  };
+  r.readAsDataURL(f);
+}
+function ebJsonPicDel(i) { var q = (examBuilderState.jsonQs || [])[i]; if (q) { q.img = ''; q.keepImg = false; renderExamBuilderModalBody(); } }
+function qImgZoom(src) {
+  if (!src) return;
+  var o = document.createElement('div');
+  o.style.cssText = 'position:fixed; inset:0; z-index:9900; background:#000; overflow:auto; -webkit-overflow-scrolling:touch; display:flex; align-items:flex-start; justify-content:center;';
+  o.innerHTML = '<img src="' + src + '" alt="" style="width:100%; max-width:1100px; height:auto; background:#fff; display:block;"><button type="button" style="position:fixed; top:10px; right:10px; padding:8px 14px; border-radius:10px; border:0; background:#ef4444; color:#fff; font-weight:800;">✕</button>';
+  o.querySelector('button').onclick = function() { o.remove(); };
+  document.body.appendChild(o);
+}
 function ebJsonRemove() { var st = examBuilderState; st.jsonQs = []; st.pdfPaperOff = false; renderExamBuilderModalBody(); }
 function ebJsonHtml(st) {
   var on = ebJsonOn(st), qs = st.jsonQs || [], tot = qs.reduce(function(a, q) { return a + q.marks; }, 0);
@@ -14872,14 +14901,15 @@ function ebJsonHtml(st) {
     '<button type="button" class="btn btn-amber btn-sm" onclick="ebJsonCopy()">📋 Copy the prompt</button>' +
     (on ? '' : '<textarea id="eb-json-in" class="input" rows="4" style="margin:8px 0 6px 0; font-family:monospace; font-size:0.78rem;" placeholder="Paste the JSON reply here …"></textarea><button type="button" class="btn btn-green btn-sm" onclick="ebJsonUse()">✅ Use these questions</button>') +
     (on ? '<div style="margin-top:8px; font-size:0.84rem; color:#86efac;">✅ <b>' + qs.length + '</b> questions imported • <b style="color:#fcd34d;">Total ' + tot + ' marks</b> <button type="button" class="btn btn-slate btn-xs" onclick="ebJsonRemove()">✕ Remove / paste again</button>' +
-      '<div style="max-height:180px; overflow:auto; margin-top:6px; font-size:0.78rem; color:#cbd5e1;">' + qs.map(function(q, i) { return '<div style="padding:3px 0; border-bottom:1px solid #1e293b;"><b style="color:#fcd34d;">Q' + (i + 1) + '</b> [' + q.marks + '] ' + mx(q.text.slice(0, 160)) + (q.figure ? ' <span style="color:#fca5a5;">🖼 ' + esc(q.figure.slice(0, 50)) + '</span>' : '') + '</div>'; }).join('') + '</div></div>' : '') +
+      '<div style="max-height:180px; overflow:auto; margin-top:6px; font-size:0.78rem; color:#cbd5e1;">' + qs.map(function(q, i) { return '<div style="padding:3px 0; border-bottom:1px solid #1e293b;"><b style="color:#fcd34d;">Q' + (i + 1) + '</b> [' + q.marks + '] ' + mx(q.text) + (q.figure ? ' <span style="color:#fca5a5;">🖼 ' + esc(q.figure.slice(0, 50)) + '</span>' : '') +  '<div style="margin-top:3px;"><label class="btn btn-slate btn-xs" style="cursor:pointer;">🖼 ' + (q.img || q.keepImg ? 'Change picture' : 'Add picture') + '<input type="file" accept="image/*" style="display:none;" onchange="ebJsonPic(' + i + ', this)"></label>' + (q.img ? ' <img src="' + q.img + '" alt="" style="height:38px; vertical-align:middle; border-radius:6px; background:#fff;"> <button type="button" class="btn btn-red btn-xs" onclick="ebJsonPicDel(' + i + ')">✕</button>' : (q.keepImg ? ' <span style="color:#86efac;">✅ picture saved</span>' : '')) + '</div></div>'; }).join('') + '</div></div>' : '') +
   '</div>';
 }
 function ebJsonToQuestions(st, testId) {
   return (st.jsonQs || []).map(function(q, i) {
     var o = { id: 'jq_' + testId + '_' + (i + 1), text: q.text, qType: 'Subjective', marks: q.marks, difficulty: 'Medium', partition: st.targetClass, answerText: q.answer || '', explanation: q.solution || '' };
     if (q.options && q.options.length >= 2) { o.options = q.options.slice(); o.correct = Math.min(q.correct, q.options.length - 1); o.paperMcq = true; if (!o.answerText) o.answerText = String.fromCharCode(65 + o.correct) + ') ' + q.options[o.correct]; }
-    if (q.figure) { o.needsFigure = true; o.figureNote = q.figure; }
+    if (q.img || q.keepImg) { o.hasImage = true; o.needsFigure = false; }
+    if (q.figure) { o.figureNote = q.figure; if (!o.hasImage) o.needsFigure = true; }
     return o;
   });
 }
@@ -14958,7 +14988,7 @@ function openExamBuilderModal(testId, mode) {
   st.qMarks = {};
   if (existing) (existing.questions || []).forEach(function(q) { if (q.id && Number(q.marks) > 0 && (existing.examFormatMode === 'Subjective' || Number(q.marks) !== Number(existing.defaultMarksPerQ || 2)) && !(existing.examFormatMode === 'AS_IS' && q.qType === 'Subjective' && Number(q.marks) === Number(existing.subjMarks || 4))) st.qMarks[q.id] = Number(q.marks); });
   st.pickOpen = false; st.plan = {}; st.planExtraN = 0; st.planExtraM = 0; st.planMcq = 0; st.qMcq = {};
-  st.jsonQs = (existing && existing.examFormatMode === 'Subjective' && (existing.questions || []).length && (existing.questions || []).every(function(q) { return /^jq_/.test(String(q.id)); })) ? existing.questions.map(function(q) { return { text: q.text, marks: Number(q.marks), options: q.options || [], correct: Number(q.correct) || 0, answer: q.answerText || '', solution: q.explanation || '', figure: q.figureNote || '' }; }) : [];
+  st.jsonQs = (existing && existing.examFormatMode === 'Subjective' && (existing.questions || []).length && (existing.questions || []).every(function(q) { return /^jq_/.test(String(q.id)); })) ? existing.questions.map(function(q) { return { text: q.text, marks: Number(q.marks), options: q.options || [], correct: Number(q.correct) || 0, answer: q.answerText || '', solution: q.explanation || '', figure: q.figureNote || '', keepImg: !!q.hasImage }; }) : [];
   st.pdfPaper = null; st.pdfPaperOff = false; st.pdfPaperHas = !!(existing && existing.hasPaperPdf); st.pdfPaperPages = existing ? Number(existing.paperPdfPages || 0) : 0;
   st.pdfPaperMarks = existing && existing.hasPaperPdf ? (existing.questions || []).map(function(q) { return q.marks; }).join(', ') : '';
   if (existing) (existing.questions || []).forEach(function(q) { if (q.id && q.paperMcq) st.qMcq[q.id] = true; });
@@ -15555,6 +15585,7 @@ function saveExamFromBuilder() {
   if (idx !== -1) { testObj.createdAt = tests[idx].createdAt || testObj.createdAt; tests[idx] = testObj; }
   else tests.unshift(testObj);
   DB.set(K.T, tests);
+  if (ebJsonOn(st)) (st.jsonQs || []).forEach(function(q, i) { if (q.img) { var qid = 'jq_' + newTestId + '_' + (i + 1); qImgCache[qid] = q.img; FBAPI.qImageSave(qid, q.img).catch(function() { showToast('⚠️ The picture of Q' + (i + 1) + ' could not be saved — open the exam and add it again.', 'error'); }); } });
   if (pdfMode && st.pdfPaper) FBAPI.hwQuestionSave('exq_' + testObj.id, st.pdfPaper.data).then(function() { showToast('📎 The question paper PDF is saved.', 'success'); }).catch(function() { showToast('⚠️ The question paper PDF could not be saved — open the exam again and upload it once more.', 'error'); });
   pushExam(testObj, idx === -1);     // 🔔 "new exam" now + "LIVE now" at the opening time
   if (picked.length) qbSel = {};

@@ -4025,7 +4025,7 @@ function diffBadge(d) {
 // 🔄 UPDATE BUTTON: every new version that goes to GitHub gets a new build number (written by itself when it is
 // sent). The open app looks at version.json now and then; a newer number shows "🔄 A new update — Update now",
 // and one tap opens the new version (Android, iPhone, iPad, Windows — installed app or browser).
-var APP_BUILD = '20261227190000';
+var APP_BUILD = '20261230120000';
 var updateShownFor = '';
 // ⏰ a phone whose clock is wrong (a few minutes slow) would keep an exam "not open yet": the real time is read
 // from the web server's answer and the exam times are judged by it
@@ -22087,6 +22087,32 @@ function examStructList(qs) {
   (qs || []).forEach(function(q) { var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, '')), mx = Number(q.max || q.maxMarks || q.fullMarks || 0); if (no > 0 && mx > 0 && !seen[no]) { seen[no] = 1; list.push({ no: no, max: mx }); } });
   return list.sort(function(a, b) { return a.no - b.no; });
 }
+// "attempt any N": this student's own question list (from the checking reply) when it adds up to the paper's total
+function examOwnList(testId, it) {
+  var t = DB.get(K.T).find(function(x) { return x.id === testId; });
+  if (!t || !t.hasPaperPdf) return null;
+  var own = examStructList(it && it.questions);
+  if (!own.length) return null;
+  var fx = examFixedList(testId);
+  if (!fx) return null;
+  var sum = function(l) { return l.reduce(function(a, x) { return a + x.max; }, 0); };
+  if (Math.abs(sum(own) - sum(fx)) > 0.01) return null;
+  var same = own.length === fx.length && own.every(function(l, i) { return l.no === fx[i].no && l.max === fx[i].max; });
+  return same ? null : own;
+}
+function examRebuildOwn(sub, list) {
+  var t = DB.get(K.T).find(function(x) { return x.id === sub.testId; });
+  if (!t || !t.hasPaperPdf || !list || !list.length) return;
+  var fx = examFixedList(sub.testId);
+  var sum = function(l) { return l.reduce(function(a, x) { return a + x.max; }, 0); };
+  if (!fx || Math.abs(sum(list) - sum(fx)) > 0.01) return;
+  var cur = (sub.evaluations || []).filter(function(e) { return e.format === 'Subjective'; });
+  var same = cur.length === list.length && cur.every(function(e, i) { return e.qNo === list[i].no && Number(e.marks) === list[i].max; });
+  if (same || !cur.length) return;
+  var base = cur[0];
+  sub.evaluations = list.map(function(l) { return Object.assign({}, base, { qNo: l.no, qid: 'pq_' + sub.testId + '_' + l.no, marks: l.max, questionText: 'Question ' + l.no + ' — see the question paper PDF', awarded: 0, isCorrect: false, pending: true, format: 'Subjective' }); });
+  sub.maxScore = sum(list);
+}
 function examRebuildAuto(sub, list) {
   if (!examIsAuto(sub)) return false;
   list = examFixedList(sub.testId) || list;
@@ -22110,6 +22136,7 @@ function examSyncAuto(sub) {
 }
 function applySheetReport(sub, rep) {
   examRebuildAuto(sub, examStructList(rep.questions));
+  examRebuildOwn(sub, examStructList(rep.questions));      // a student who answered other questions ("attempt any N") gets their own list
   var byNo = {}, was = {}, qm = [];
   ((sub.sheetReport || {}).qmarks || []).forEach(function(m) { was[m.qNo] = m; });
   var oldRot = (sub.sheetReport || {}).rot;
@@ -22239,7 +22266,9 @@ function examCopyPrompt(testId) {
         (e.baseExplanation || e.explanation ? '\n     Model solution (short): ' + plainText(e.baseExplanation !== undefined ? e.baseExplanation : e.explanation).slice(0, 600) : '');
     }).join('\n');
     var redo = s.sheetReport && !examAllMode[testId] ? '\n  (This is the CORRECTED copy — the student was asked to fix earlier mistakes: ' + (s.sheetReport.mistakes || []).join('; ').slice(0, 300) + ')' : '';
-    return 'STUDENT ' + (i + 1) + ': studentId = ' + s.studentId + ' — ' + s.studentName + ' — file: ' + examSheetName(s) + redo + '\n' + qs;
+    var mt0 = (sheetMetaByTest[testId] || {})[s.studentId], off0 = examPdfOffset(test), np0 = mt0 && Number(mt0.pages) > 0 ? Number(mt0.pages) : 0;
+    var pg0 = np0 ? '\n  PAGES OF THIS FILE: pdfPage 1 = the cover' + (off0 > 2 ? '; pdfPage 2–' + off0 + ' = the question paper' : '') + '; the student\'s HANDWRITTEN pages are pdfPage ' + (off0 + 1) + ' to ' + (off0 + np0) + ' — that is ' + np0 + ' page(s). EVERY one of these ' + np0 + ' pages must be read and appear in "pageLog".' : '';
+    return 'STUDENT ' + (i + 1) + ': studentId = ' + s.studentId + ' — ' + s.studentName + ' — file: ' + examSheetName(s) + pg0 + redo + '\n' + qs;
   }).join('\n\n');
   var prompt =
     'You are an experienced, kind mathematics examiner working for ' + cfg.sirName + ' at "A Complete Solution of Mathematics" (ACSM).\n' +
@@ -22251,7 +22280,7 @@ function examCopyPrompt(testId) {
     (examAllMode[testId] ? 'This is a RE-CHECK: check every sheet again from the beginning, carefully and independently.\n\n' : '') +
     students + '\n\n' +
     'FOR EACH STUDENT:\n' +
-    '1. Open the PDF whose file name has their studentId and read EVERY page carefully.\n' +
+    '1. Open the PDF whose file name has their studentId. PAGE BY PAGE (strict — no page may be skipped, this is the most important rule): go through the handwritten pages ONE BY ONE, in order, from the first to the LAST. Do not stop early, do not skim, do not skip a page that looks blank or untidy, and do not jump over a page because you think you have seen the answer. First make the "pageLog" — one entry for EVERY handwritten page: {"pdfPage":N,"on":"which question(s) / part(s) are written on this page","status":"read" | "blank" | "unreadable" | "rough work"}. A question\'s answer may continue on a later page, come out of order or be written at the end: before you give a question "skipped" or 0, search ALL pages for it. Only then mark. Finally set "pagesRead" = the number of handwritten pages in your pageLog — it must equal the number of handwritten pages of the file.\n' +
     '2. For every question find the student\'s answer, compare it with the model answer / solution and give marks from 0 to the full marks of that question. Give partial marks for correct steps; 0 if missing, blank or a wrong method.\n' +
     '   ' + EXAM_MARK_RULE + '\n' +
     '   The marks are written ON the page: for every answered question give "pdfPage" (page number in the PDF file, the cover page is page 1), "box": [ymin, xmin, ymax, xmax] (0–1000) around its FINAL ANSWER and "area": [ymin, xmin, ymax, xmax] around the WHOLE answer. Every mistake also gets an "errors" entry with "pdfPage" and "box" around the wrong lines (it is circled).\n' +
@@ -22264,9 +22293,10 @@ function examCopyPrompt(testId) {
     '7. Also give the detailed report:\n' + fbDetailPromptRules() + '\n' +
     HINT80_RULE + '\n' +
     'Reply with ONLY a JSON array (no other text, no markdown), one object per student:\n' +
-    '[{"studentId":"9876543210","questions":[{"qNo":1,"awarded":3,"pdfPage":2,"box":[400,100,450,600],"area":[120,60,460,940],"verdict":"slip","note":"answer right, sign slip in step 2 — see E1","chapter":"Quadratic Equations","lost":"last","mistake":"sign error in step 2","hint":"Step 1: check the derivative of \\\\(\\\\cos x\\\\). Step 2: …"}],"remark":"...",' +
+    '[{"studentId":"9876543210","pagesRead":3,"pageLog":[{"pdfPage":2,"on":"Q1, Q2(a)","status":"read"},{"pdfPage":3,"on":"Q2(b), Q3","status":"read"},{"pdfPage":4,"on":"blank","status":"blank"}],"total":0,"maxTotal":0,"questions":[{"qNo":1,"max":4,"awarded":3,"pdfPage":2,"box":[400,100,450,600],"area":[120,60,460,940],"verdict":"slip","note":"answer right, sign slip in step 2 — see E1","chapter":"Quadratic Equations","lost":"last","mistake":"sign error in step 2","hint":"Step 1: check the derivative of \\\\(\\\\cos x\\\\). Step 2: …"}],"remark":"...",' +
     '"overall":"2–3 sentences on the whole sheet","ink":[{"t":"cross","pdfPage":9,"box":[200,60,420,940],"text":""},{"t":"ring","pdfPage":9,"box":[500,100,560,700],"text":"sign slip in 3 - 7","fix":"3 - 7 = -4"},{"t":"step","pdfPage":10,"box":[300,100,360,600],"text":"1"},{"t":"write","pdfPage":11,"box":[420,80,470,300],"text":"P\'(4, 5)"},{"t":"tick","pdfPage":11,"box":[100,100,900,900],"text":""}],"errors":[{"tag":"E1","q":"Q1","severity":"slip","title":"sign slip in step 2","written":"what the student wrote","correct":"the correct working","feedback":"why and how to avoid it","page":2,"box":[120,60,380,940]}],' +
     '"strengths":["..."],"advice":["..."],"habits":[{"t":"Finish the last line","d":"..."}],"guardianNote":"...","timeTip":"...","mistakes":["Q2: ..."],"hints":["Q2: ..."],"resubmit":true}]\n' +
+    'TOTALS (strict): "total" = the EXACT sum of the "awarded" of every entry in "questions" and "maxTotal" = the exact sum of their "max" — add them up before you answer. Every question of the paper appears ONCE; the marks in this JSON are the only marks: never write a different total or a mark like "52/80" in "remark", "overall" or any other text (leave totals out of the words).\n' +
     'Write maths in LaTeX like \\\\(x^2\\\\) (double every backslash inside JSON). Return valid JSON only.';
   copyTextSafe(prompt, '📋 Prompt copied for ' + batch.length + ' student(s) — paste it in Claude / Gemini with the PDFs from the ZIP.');
 }
@@ -22298,13 +22328,49 @@ function examCheckJson(testId) {
     var maxBy = {}, off = examPdfOffset(DB.get(K.T).find(function(x) { return x.id === testId; })), autoSub = examIsAuto(s);
     (s.evaluations || []).forEach(function(e) { if (e.format === 'Subjective') maxBy[e.qNo] = Number(e.marks); });
     if (autoSub) { maxBy = {}; (examFixedList(testId) || examStructList(it.questions)).forEach(function(l) { maxBy[l.no] = l.max; }); }       // the marks are printed in the PDF paper: the reply gives them
+    // 🔀 "attempt any N": this student answered OTHER questions than the first sheet — the student's own list is used (same paper total)
+    var ownList = examOwnList(testId, it), ownNote = '';
+    if (ownList) { maxBy = {}; ownList.forEach(function(l) { maxBy[l.no] = l.max; }); autoSub = autoSub || true; ownNote = ownList.map(function(l) { return 'Q' + l.no; }).join(', '); }
+    var diag = { dropped: [], dup: [], capped: [], rounded: [], missing: [] };
     var qs = (Array.isArray(it.questions) ? it.questions : []).map(function(q) {
       var no = Number(String(q.qNo || q.q || q.no || '').replace(/\D/g, ''));
       var pos = examPos(q, off);
-      return { qNo: no, max: maxBy[no], awarded: examHalfMarks(q.awarded || q.marks, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
-    }).filter(function(q) { return maxBy[q.qNo] !== undefined; });
-    (function() { var seen = {}; qs = qs.filter(function(q) { if (seen[q.qNo]) return false; seen[q.qNo] = 1; return true; }); })();      // a question listed twice counts once
+      var raw = Number(q.awarded != null ? q.awarded : q.marks) || 0;
+      return { qNo: no, raw: raw, max: maxBy[no], awarded: examHalfMarks(raw, maxBy[no]), page: pos.page, box: pos.box, area: pos.area, mistake: String(q.mistake || '').trim(), hint: String(q.hint || '').trim(), comment: '', verdict: q.verdict || q.status || '', note: String(q.note || '').trim() };
+    }).filter(function(q) { if (maxBy[q.qNo] === undefined) { diag.dropped.push('Q' + (q.qNo || '?')); return false; } return true; });
+    (function() { var seen = {}; qs = qs.filter(function(q) { if (seen[q.qNo]) { diag.dup.push('Q' + q.qNo); return false; } seen[q.qNo] = 1; return true; }); })();      // a question listed twice counts once
     var total = qs.reduce(function(a, q) { return a + q.awarded; }, 0);
+    // 🔎 why can the app's total differ from the AI's own words? — every difference is listed, nothing is hidden
+    var issues = [];
+    if (ownNote) issues.push('ℹ️ This student answered different questions than the first sheet (“attempt any N”): <b>' + ownNote + '</b> — marked with the student\'s own list; the total is the same as the paper\'s total.');
+    (function() {
+      var fx = examFixedList(testId), own0 = examStructList(it.questions), sumOf = function(l) { return l.reduce(function(a, x) { return a + x.max; }, 0); };
+      if (!ownList && fx && own0.length && Math.abs(sumOf(own0) - sumOf(fx)) > 0.01) issues.push('🔴 The AI\'s question list adds up to <b>' + sumOf(own0) + '</b> marks but the paper\'s total is <b>' + sumOf(fx) + '</b> — it counted too many or too few questions (e.g. in “attempt any N”). The fixed paper list is used, so some questions may be ignored below.');
+    })();
+    qs.forEach(function(q) {
+      if (q.raw > q.max + 1e-9) diag.capped.push('Q' + q.qNo + ': ' + q.raw + ' → ' + q.awarded + ' (full marks ' + q.max + ')');
+      else if (Math.abs(q.raw * 2 - Math.round(q.raw * 2)) > 1e-9) diag.rounded.push('Q' + q.qNo + ': ' + q.raw + ' → ' + q.awarded);
+    });
+    Object.keys(maxBy).forEach(function(k) { if (!qs.some(function(q) { return String(q.qNo) === String(k); })) diag.missing.push('Q' + k + ' (' + maxBy[k] + ' marks)'); });
+    // 📄 did the AI look at EVERY handwritten page? (its "pageLog" against the pages the student uploaded)
+    var mt1 = (sheetMetaByTest[testId] || {})[s.studentId], np1 = mt1 && Number(mt1.pages) > 0 ? Number(mt1.pages) : 0, pgMiss = [];
+    if (np1) {
+      var logged = {};
+      (Array.isArray(it.pageLog) ? it.pageLog : []).forEach(function(k) { var pn = Number(k && (k.pdfPage || k.page)); if (pn) logged[pn] = 1; });
+      for (var pg1 = off + 1; pg1 <= off + np1; pg1++) if (!logged[pg1]) pgMiss.push(pg1);
+      if (!Array.isArray(it.pageLog) || !it.pageLog.length) issues.push('🔴 The AI gave NO page log — there is no proof that all ' + np1 + ' handwritten page(s) (pdfPage ' + (off + 1) + '–' + (off + np1) + ') were read.');
+      else if (pgMiss.length) issues.push('🔴 Pages the AI did NOT read: pdfPage <b>' + pgMiss.join(', ') + '</b> (the sheet has ' + np1 + ' handwritten page(s), pdfPage ' + (off + 1) + '–' + (off + np1) + '). Marks may be missing.');
+    }
+    var aiTot = it.total != null ? it.total : (it.totalMarks != null ? it.totalMarks : it.score);
+    aiTot = aiTot === undefined || aiTot === null || aiTot === '' ? null : Number(aiTot);
+    if (aiTot !== null && !isNaN(aiTot) && Math.abs(aiTot - total) > 0.01) issues.push('🔴 The AI wrote a TOTAL of <b>' + aiTot + '</b>, but its own questions add up to <b>' + total + '</b>. The app counts the questions (' + total + ').');
+    if (diag.missing.length) issues.push('🔴 Not in the reply (counted as 0): ' + diag.missing.join(', '));
+    if (diag.dropped.length) issues.push('🟠 Not in this paper (ignored): ' + diag.dropped.join(', '));
+    if (diag.dup.length) issues.push('🟠 Listed twice (counted once): ' + diag.dup.join(', '));
+    if (diag.capped.length) issues.push('🟠 More than the full marks (cut down): ' + diag.capped.join('; '));
+    if (diag.rounded.length) issues.push('🟡 Rounded UP to the next half mark: ' + diag.rounded.join('; '));
+    var said = (String(it.remark || '') + ' ' + String(it.overall || '') + ' ' + String(it.summary || '')).match(/(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/g) || [];
+    said.forEach(function(m) { var p = m.split('/'); if (Math.abs(Number(p[0]) - total) > 0.01 && Number(p[1]) >= 10) issues.push('🟠 The remark / summary says “' + m.replace(/\s+/g, '') + '” — the app total is ' + total + '. Check the words before you save.'); });
     // ✍️ the red-pen marks: cross / strike / ring / tick / step / write — each on a page, in a box (0–1000)
     var inkList = (Array.isArray(it.ink) ? it.ink : []).map(function(k) {
       if (!k) return null;
@@ -22318,18 +22384,23 @@ function examCheckJson(testId) {
     var det = fbNormDetail(it);
     det.errors.forEach(function(e) { if (e.pdfPage > off) e.page = e.pdfPage - off; });
     if (!det.qtable.length) det.qtable = qs.map(function(q) { return { q: 'Q' + q.qNo, verdict: fbVerdictOf(q.verdict, q.awarded, maxBy[q.qNo]), note: q.note || (q.awarded + ' / ' + maxBy[q.qNo]) }; });
-    examPreview.push({ subId: s.id, name: s.studentName, max: autoSub ? Object.keys(maxBy).reduce(function(a, k) { return a + maxBy[k]; }, 0) : s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit, ink: inkList }) });
+    examPreview.push({ subId: s.id, name: s.studentName, fixMsg: issues.length ? 'For student ' + s.studentName + ' (studentId ' + s.studentId + '): ' + issues.map(function(x) { return x.replace(/<[^>]+>/g, '').replace(/^[^A-Za-z]+/, ''); }).join(' ') + ' Please go through EVERY handwritten page again, one by one (pageLog first), and send ONLY the corrected JSON object for this student, in the same format.' : '', issues: issues, bad: issues.some(function(x) { return x.indexOf('🔴') === 0; }), max: autoSub ? Object.keys(maxBy).reduce(function(a, k) { return a + maxBy[k]; }, 0) : s.maxScore, total: total, rep: fbCopyDetail(det, { questions: qs, mistakes: hwStrList(it.mistakes), suggestions: hwStrList(it.hints || it.suggestions), summary: String(it.remark || it.summary || '').trim(), resubmit: !!it.resubmit, ink: inkList }) });
   });
   if (!examPreview.length) { box.innerHTML = '<p style="color:#fca5a5;">No student of this exam was found in the reply' + (unknown.length ? ' (numbers: ' + esc(unknown.join(', ')) + ')' : '') + '.</p>'; return; }
   box.innerHTML = (arr._cut ? '<p style="color:#fcd34d; font-size:0.82rem;">⚠️ The reply was cut off at the end — only the complete students are shown. Ask the AI to “continue” for the rest.</p>' : '') +
     (unknown.length ? '<p style="color:#fcd34d; font-size:0.82rem;">⚠️ Skipped (not in this exam): ' + esc(unknown.join(', ')) + '</p>' : '') +
     '<div class="qb-table-wrap"><table class="qb-table"><thead><tr><th>Student</th><th>Marks</th><th>Remark</th><th>Correct again?</th></tr></thead><tbody>' +
     examPreview.map(function(x) {
-      return '<tr><td><b>' + esc(x.name) + '</b></td><td>' + x.total + ' / ' + x.max + '</td><td style="font-size:0.8rem;">' + esc(x.rep.summary) + '</td><td>' + (x.rep.resubmit ? '🔁 yes' : '—') + '</td></tr>';
+      return '<tr><td><b>' + esc(x.name) + '</b></td><td><b>' + x.total + ' / ' + x.max + '</b>' + (x.issues.length ? '<br><span style="color:' + (x.bad ? '#fca5a5' : '#fcd34d') + '; font-size:0.74rem;">⚠ ' + x.issues.length + ' difference(s)</span>' : '<br><span style="color:#86efac; font-size:0.74rem;">✅ matches</span>') + '</td><td style="font-size:0.8rem;">' + esc(x.rep.summary) + '</td><td>' + (x.rep.resubmit ? '🔁 yes' : '—') + '</td></tr>' +
+        (x.issues.length ? '<tr><td colspan="4" style="font-size:0.78rem; line-height:1.6; background:rgba(127,29,29,0.14); border-left:3px solid ' + (x.bad ? '#ef4444' : '#f59e0b') + ';"><b>' + esc(x.name) + ' — why the marks may differ:</b><br>' + x.issues.join('<br>') + '<br><button type="button" class="btn btn-slate btn-xs" style="margin-top:4px;" onclick="examCopyFix(' + examPreview.indexOf(x) + ')">📋 Copy a message for the AI to fix this</button></td></tr>' : '');
     }).join('') + '</tbody></table></div>' +
+    (examPreview.some(function(x) { return x.issues.length; }) ? '<p style="color:#fcd34d; font-size:0.82rem;">⚠️ <b>' + examPreview.filter(function(x) { return x.issues.length; }).length + ' student(s)</b> have differences (see the red / yellow lines). The marks shown are the <b>sum of each question</b> after the rules (whole / half marks, never above the full marks). If the AI\'s own total is the right one, ask the AI to fix its questions and paste again.</p>' : '') +
     '<button type="button" class="btn btn-green btn-block" onclick="examSavePreview(\'' + escA(testId) + '\')">💾 Save for ' + examPreview.length + ' student(s)</button>';
 }
+function examCopyFix(i) { var x = examPreview[i]; if (x && x.fixMsg) copyTextSafe(x.fixMsg, '📋 Message copied — paste it to the AI in the same chat.'); }
 function examSavePreview(testId) {
+  var badN = examPreview.filter(function(x) { return x.bad; }).length;
+  if (badN && !confirm(badN + " student(s) have a RED difference (a missing question or a wrong total from the AI).\nThe marks shown are the sum of the questions. Save anyway?")) return;
   var subs = DB.get(K.S);
   examPreview.forEach(function(x) {
     var s = subs.find(function(y) { return y.id === x.subId; });
